@@ -32,27 +32,28 @@ docs/        # Tài liệu, gồm hợp đồng đo lường dự kiến
 
 ## Chạy trên máy local
 
-Cần Node.js 24 để chạy frontend và Python 3.13 để chạy backend. Các lệnh dưới đây dành cho Bash và bắt đầu từ thư mục gốc của repo.
+Cần Node.js 24 cho frontend và Python 3.13 cho backend. Chạy các lệnh PowerShell sau từ thư mục gốc của repo.
 
 **Backend**
 
-```bash
-cp .env.example .env
-cd backend
-python3.13 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
-python -m uvicorn app.main:app --reload
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+Set-Location backend
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
-Kiểm tra API tại `http://localhost:8000/docs` hoặc chạy `curl -fsS http://localhost:8000/health`. Kết quả mong đợi là HTTP 200 và `{"status":"ok"}`.
+Kiểm tra API tại `http://localhost:8000/docs` hoặc chạy `curl.exe -fsS http://localhost:8000/health`. Kết quả mong đợi là HTTP 200 và `{"status":"ok"}`.
 
-Backend tạo tệp SQLite lúc khởi động. `PHYSIOLENS_SQLITE_PATH` trong `.env` mặc định trỏ đến `backend/data/physiolens.sqlite3`. Đường dẫn tương đối tính từ `backend/`. Biến môi trường của tiến trình được ưu tiên. `/health` kiểm tra API đang phản hồi. Kết nối SQLite được kiểm tra khi API khởi động.
+Backend tạo các bảng SQLite còn thiếu khi khởi động bằng SQLAlchemy `create_all`. Lệnh chạy Uvicorn ở trên cũng là bước khởi tạo, áp dụng được cho tệp SQLite rỗng từ giai đoạn 1. Không cần chạy lệnh migration riêng. Khi cần đổi cấu trúc bảng đã tồn tại, dự án sẽ bổ sung migration có phiên bản.
+
+`PHYSIOLENS_SQLITE_PATH` trong `.env` mặc định trỏ đến `backend/data/physiolens.sqlite3`. Đường dẫn tương đối tính từ `backend/`. Biến môi trường của tiến trình được ưu tiên. SQLite bật khóa ngoại trên từng kết nối và mỗi yêu cầu API dùng một SQLAlchemy session.
 
 **Frontend** (terminal thứ hai, từ thư mục gốc)
 
-```bash
-cd frontend
+```powershell
+Set-Location frontend
 npm ci
 npm run dev
 ```
@@ -61,28 +62,88 @@ Mở `http://localhost:3000`.
 
 ## Chạy bằng Docker Compose
 
-Cần Docker Engine hoặc Docker Desktop có Compose. Từ thư mục gốc của repo, chạy:
+Cần Docker Engine hoặc Docker Desktop có Compose. Từ thư mục gốc của repo, chạy các lệnh sau.
 
-```bash
-docker compose up --build
+```powershell
+docker compose config -q
+docker compose up --build -d
+docker compose ps
 ```
 
 Frontend và API dùng cùng địa chỉ như khi chạy local. Thêm `--watch` vào lệnh `docker compose up --build` để đồng bộ thay đổi trong `frontend/app/` và `backend/app/` khi phát triển. SQLite dùng volume `sqlite-data`. Dừng bằng `docker compose down` để giữ tệp SQLite cho lần chạy sau.
 
+## API giai đoạn 2
+
+Base URL cho frontend là `http://localhost:8000/api/v1`. Swagger tại `http://localhost:8000/docs` mô tả request và response. Cấu hình `PHYSIOLENS_CORS_ORIGINS` trong `.env` bằng mảng JSON. Mặc định cho phép `http://localhost:3000` và `http://127.0.0.1:3000`.
+
+| Phương thức | Đường dẫn |
+|---|---|
+| GET | `/health` |
+| GET, POST | `/api/v1/patients` |
+| GET | `/api/v1/patients/{patient_id}` |
+| GET, POST | `/api/v1/exercises` |
+| GET, POST | `/api/v1/sessions` (GET hỗ trợ `?patient_id=1`) |
+| GET | `/api/v1/sessions/{session_id}` |
+| PATCH | `/api/v1/sessions/{session_id}/complete` |
+| GET, POST | `/api/v1/sessions/{session_id}/measurements` |
+
+Ví dụ tạo hồ sơ giả lập trong PowerShell.
+
+```powershell
+$api = 'http://localhost:8000/api/v1'
+$patient = Invoke-RestMethod -Method Post -Uri "$api/patients" -ContentType 'application/json' -Body (@{
+    patient_code = 'DEMO-001'
+    display_name = 'Demo Patient'
+    affected_side = 'right'
+    is_synthetic = $true
+} | ConvertTo-Json)
+$patient
+```
+
+Ví dụ response HTTP 201.
+
+```json
+{
+  "id": 1,
+  "patient_code": "DEMO-001",
+  "display_name": "Demo Patient",
+  "age": null,
+  "affected_side": "right",
+  "is_synthetic": true,
+  "created_at": "2026-12-28T03:00:00Z",
+  "updated_at": "2026-12-28T03:00:00Z"
+}
+```
+
+Ví dụ nội dung POST theo thứ tự tạo danh mục động tác, bắt đầu phiên và ghi phép đo. Dùng ID trả về từ hai danh mục và ID phiên trong đường dẫn phép đo.
+
+| Đường dẫn tương đối | Nội dung JSON |
+|---|---|
+| `/exercises` | `{"exercise_code":"elbow_flexion","name":"Elbow flexion","joint":"elbow","movement_type":"flexion"}` |
+| `/sessions` | `{"patient_id":1,"exercise_id":1,"side":"right","measurement_source":"mock"}` |
+| `/sessions/1/measurements` | `{"timestamp_ms":1500,"angle_deg":92.5,"rom_deg":0,"repetitions":1,"measurement_valid":true,"is_synthetic":true}` |
+
+Gọi PATCH `/sessions/1/complete` với `{}` hoặc không gửi body để kết thúc phiên và nhận tổng kết. POST trả 201. API dùng 404 khi thiếu bản ghi, 409 khi trùng mã hoặc phiên đã đóng và 422 khi đầu vào không hợp lệ.
+
+SQLite lưu hồ sơ, danh mục động tác khuỷu tay, phiên tập và phép đo. Hồ sơ luôn giả lập. Nguồn `mock` hoặc `camera` của phiên xác định cờ giả lập cho phiên và phép đo. Xem quan hệ, công thức ROM và cách ánh xạ sự kiện AI trong [thiết kế cơ sở dữ liệu](docs/database-schema.md) và [hợp đồng đo lường](docs/ai-measurement-contract.md).
+
+Giai đoạn 2 cung cấp API và cơ sở dữ liệu. Danh mục ban đầu rỗng và có thể nhập bằng POST. Bộ dữ liệu giả lập, camera, AI Engine, giao diện lịch sử, xuất CSV và xác thực thuộc phạm vi các giai đoạn sau.
+
 ## Kiểm tra
 
-Từ `frontend/`, sau khi chạy `npm ci`:
+Từ `frontend/`, chạy các lệnh kiểm tra frontend.
 
-```bash
+```powershell
+npm ci
 npm run lint
 npm run build
 ```
 
-Từ `backend/`, sau khi kích hoạt `.venv` đã cài `requirements-dev.txt`:
+Từ `backend/`, dùng môi trường đã cài `requirements-dev.txt`. Pytest tạo cơ sở dữ liệu SQLite tạm riêng cho mỗi bài kiểm tra.
 
-```bash
-python -m pytest
-python -m ruff check .
+```powershell
+.\.venv\Scripts\python.exe -m pytest -v
+.\.venv\Scripts\python.exe -m ruff check .
 ```
 
 ## Tiến độ
@@ -96,5 +157,3 @@ python -m ruff check .
 - Làm việc qua nhánh feature và pull request vào main.
 - Không commit .env, secrets, video nhận dạng hay dữ liệu bệnh nhân thật.
 - Dữ liệu giả lập được đánh dấu is_synthetic=true; kết quả mô phỏng không phải kiểm định lâm sàng.
-
-**Trạng thái giai đoạn 1:** Trang khởi tạo, API `/health` và cấu hình SQLite. Schema dữ liệu, camera, đo lường, chế độ mock và bộ tạo dữ liệu thuộc các giai đoạn sau.

@@ -12,6 +12,7 @@ services:
     build: ./backend
     environment:
       PHYSIOLENS_SQLITE_PATH: /data/physiolens.sqlite3
+      PHYSIOLENS_CORS_ORIGINS: '${PHYSIOLENS_CORS_ORIGINS:-["http://localhost:3000","http://127.0.0.1:3000"]}'
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
