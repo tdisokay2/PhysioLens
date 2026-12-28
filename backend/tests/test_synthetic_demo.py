@@ -7,6 +7,8 @@ from pydantic import ValidationError
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, selectinload
 
+from app import demo_mock
+from app import seed_demo as seed_module
 from app.core.config import Settings
 from app.database.connection import create_sqlite_engine
 from app.demo_mock import run_demo
@@ -55,13 +57,14 @@ def test_seed_reproducibility_and_idempotency(tmp_path, monkeypatch) -> None:
     assert [len(rows) for rows in snapshot(Settings())][:3] == [6, 2, 18]
 
 
-def test_default_data_relationships_timing_and_progress(tmp_path) -> None:
+def test_default_data_relationships_timing_and_progress(tmp_path, monkeypatch) -> None:
+    reference = datetime(2026, 12, 28)
+    monkeypatch.setattr(seed_module, "utc_now", lambda: reference)
     settings = Settings(sqlite_path=tmp_path / "default.sqlite3")
     result = seed_demo(SeedConfig(), settings)
     assert (result.patients, result.exercises, result.sessions) == (15, 2, 240)
     engine = create_sqlite_engine(settings.sqlite_path)
-    oldest = datetime(2026, 12, 7)
-    reference = datetime(2027, 1, 4)
+    oldest = datetime(2026, 11, 30)
     try:
         with Session(engine) as db:
             assert db.scalar(text("PRAGMA foreign_keys")) == 1
@@ -155,6 +158,43 @@ def test_default_data_relationships_timing_and_progress(tmp_path) -> None:
             assert fluctuating[1] > fluctuating[0] > fluctuating[2]
     finally:
         engine.dispose()
+
+
+def test_future_seed_date_is_rejected_and_legacy_batch_is_preserved(
+    tmp_path, monkeypatch
+) -> None:
+    settings = Settings(sqlite_path=tmp_path / "legacy.sqlite3")
+    legacy_config = SeedConfig(patients=3, sessions=4, reference_date=date(2027, 1, 4))
+    monkeypatch.setattr(seed_module, "utc_now", lambda: datetime(2026, 12, 28, 23, 59))
+    with pytest.raises(ValueError, match="on or before the current UTC date"):
+        seed_demo(legacy_config, settings)
+    assert not settings.sqlite_path.exists()
+
+    # Recreate the old batch under a clock when its reference date is allowed.
+    monkeypatch.setattr(seed_module, "utc_now", lambda: datetime(2027, 1, 4))
+    legacy = seed_demo(legacy_config, settings)
+    before = snapshot(settings)
+
+    default_config = SeedConfig(patients=3, sessions=4)
+    monkeypatch.setattr(seed_module, "utc_now", lambda: datetime(2026, 12, 28))
+    current = seed_demo(default_config, settings)
+    assert current.batch != legacy.batch
+    after = snapshot(settings)
+    assert [len(rows) for rows in after] == [
+        6,
+        2,
+        8,
+        legacy.measurements + current.measurements,
+    ]
+    assert all(
+        set(older).issubset(newer) for older, newer in zip(before, after, strict=True)
+    )
+
+    monkeypatch.setattr(seed_module, "utc_now", lambda: datetime(2026, 12, 29))
+    assert seed_demo(SeedConfig(patients=3, sessions=4), settings) == replace(
+        current, created=False
+    )
+    assert snapshot(settings) == after
 
 
 def test_mock_stream_direction_and_invalid_tracking() -> None:
@@ -281,3 +321,37 @@ def test_seed_preserves_database_on_catalog_conflict(tmp_path, monkeypatch) -> N
     with pytest.raises(ValueError, match="incompatible movement"):
         seed_demo(SeedConfig(patients=3, sessions=3))
     assert snapshot(Settings()) == before
+
+
+def test_accelerated_demo_defaults_to_ending_now(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("PHYSIOLENS_SQLITE_PATH", str(tmp_path / "timing.sqlite3"))
+    now = datetime(2026, 12, 28, 0, 0, 3, 123456, tzinfo=UTC)
+    monkeypatch.setattr(seed_module, "utc_now", lambda: now.replace(tzinfo=None))
+    monkeypatch.setattr(demo_mock, "utc_now", lambda: now.replace(tzinfo=None))
+    seeded = seed_demo(SeedConfig(patients=1, sessions=1))
+    mock = MockConfig(duration_ms=12_000)
+
+    with TestClient(app) as client:
+
+        def request(method, path, payload):
+            response = client.request(method, f"/api/v1{path}", json=payload)
+            assert response.is_success, response.text
+            return response.json()
+
+        result = run_demo(request, seeded.first_patient_id, mock)
+        summary = result["session"]
+        duration = timedelta(milliseconds=mock.duration_ms)
+        assert summary["status"] == "completed"
+        assert datetime.fromisoformat(summary["started_at"]) == now - duration
+        assert datetime.fromisoformat(summary["ended_at"]) == now
+        measurements = request("GET", f"/sessions/{summary['id']}/measurements", None)
+        assert measurements[-1]["timestamp_ms"] == mock.duration_ms
+
+        with pytest.raises(ValueError, match="end at or before the current UTC time"):
+            run_demo(
+                request,
+                seeded.first_patient_id,
+                mock,
+                started_at=now - timedelta(seconds=1),
+            )
+        assert len(request("GET", "/sessions", None)) == 2

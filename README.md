@@ -134,26 +134,26 @@ API và cơ sở dữ liệu được bổ sung dữ liệu demo bằng công c�
 
 ## Dữ liệu giả lập và mock giai đoạn 3
 
-Seed mặc định tạo 15 hồ sơ hư cấu, hai động tác khuỷu tay và 240 phiên đã hoàn tất trong 28 ngày trước ngày tham chiếu UTC. Mỗi phiên có 61–101 phép đo. JSON đầu ra cho biết số bản ghi, mã lô, lô vừa được tạo hay đã tồn tại và `first_patient_id` để chạy demo. Chạy lại cùng cấu hình sẽ giữ nguyên lô. Đổi cấu hình sẽ thêm một lô riêng và dùng chung danh mục động tác phù hợp.
+Seed mặc định tạo 15 hồ sơ hư cấu, hai động tác khuỷu tay và 240 phiên đã hoàn tất trong 28 ngày trước mốc UTC cố định `2026-12-28`. Ngày tham chiếu có thể thay đổi qua `--reference-date` và phải từ ngày UTC hiện tại trở về trước. Mỗi phiên có 61–101 phép đo. JSON đầu ra cho biết số bản ghi, mã lô, lô vừa được tạo hay đã tồn tại và `first_patient_id` để chạy demo. Chạy lại cùng cấu hình sẽ giữ nguyên lô. Đổi cấu hình tạo một lô riêng và giữ các lô đã có.
 
 **PowerShell local.** Chạy từ `backend/` với môi trường Python đã cài như hướng dẫn ở trên. Seed có thể tự khởi tạo SQLite. Khởi động Uvicorn trong terminal khác trước bước demo, dùng cùng `PHYSIOLENS_SQLITE_PATH`.
 
 ```powershell
-$seed = .\.venv\Scripts\python.exe -m app.seed_demo --seed 42 --patients 15 --sessions 240 --reference-date 2027-01-04 | ConvertFrom-Json
+$seed = .\.venv\Scripts\python.exe -m app.seed_demo --seed 42 --patients 15 --sessions 240 --reference-date 2026-12-28 | ConvertFrom-Json
 $seed
-.\.venv\Scripts\python.exe -m app.demo_mock --patient-id $seed.first_patient_id --exercise elbow_flexion --seed 42 --duration-ms 12000 --interval-ms 200 --started-at 2027-01-03T12:00:00Z
+.\.venv\Scripts\python.exe -m app.demo_mock --patient-id $seed.first_patient_id --exercise elbow_flexion --seed 42 --duration-ms 12000 --interval-ms 200 --started-at 2026-12-27T12:00:00Z
 ```
 
 **Docker Compose.** Chạy từ thư mục gốc. Hai lệnh Python chạy trong container backend, sử dụng SQLite trên volume `sqlite-data` và API loopback của container.
 
 ```powershell
 docker compose up --build -d --wait
-$seed = docker compose exec -T backend python -m app.seed_demo --seed 42 --patients 15 --sessions 240 --reference-date 2027-01-04 | ConvertFrom-Json
+$seed = docker compose exec -T backend python -m app.seed_demo --seed 42 --patients 15 --sessions 240 --reference-date 2026-12-28 | ConvertFrom-Json
 $seed
-docker compose exec -T backend python -m app.demo_mock --patient-id $seed.first_patient_id --exercise elbow_extension --seed 42 --duration-ms 12000 --interval-ms 200 --started-at 2027-01-03T12:00:00Z
+docker compose exec -T backend python -m app.demo_mock --patient-id $seed.first_patient_id --exercise elbow_extension --seed 42 --duration-ms 12000 --interval-ms 200
 ```
 
-Có thể chọn `elbow_flexion` hoặc `elbow_extension`. Demo gửi phép đo ngay và hoàn tất phiên với thời điểm kết thúc tính từ thời lượng đã cấu hình. Mỗi lần chạy demo tạo một phiên riêng. Nếu kết nối bị gián đoạn sau khi tạo phiên, client báo ID phiên để kiểm tra các mẫu đã lưu. Đặt `--base-url` nếu API dùng địa chỉ khác `http://127.0.0.1:8000/api/v1`.
+Có thể chọn `elbow_flexion` hoặc `elbow_extension`. Demo gửi phép đo ngay. Mặc định phiên kết thúc tại thời điểm UTC khi client chuẩn bị tạo phiên và bắt đầu sớm hơn đúng thời lượng mô phỏng. Với `--started-at`, thời điểm kết thúc tính theo giờ bắt đầu và thời lượng mô phỏng phải từ thời điểm UTC hiện tại trở về trước. Mỗi lần chạy demo tạo một phiên riêng. Nếu kết nối bị gián đoạn sau khi tạo phiên, client báo ID phiên để kiểm tra các mẫu đã lưu. Đặt `--base-url` nếu API dùng địa chỉ khác `http://127.0.0.1:8000/api/v1`.
 
 Các quỹ đạo cải thiện, ổn định và dao động chỉ phục vụ trình diễn. Toàn bộ phép đo mock mang `is_synthetic=true`, kể cả khi webcam đang mở. Xem [giả định dữ liệu demo](datasets/README.md) và [bàn giao tích hợp AI](docs/ai-measurement-contract.md).
 

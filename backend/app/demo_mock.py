@@ -7,6 +7,7 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from app.models.rehabilitation import utc_now
 from app.schemas.rehabilitation import SessionComplete, SessionCreate
 from app.services.mock_measurements import EXERCISES, MockConfig, mock_measurements
 
@@ -34,7 +35,10 @@ def request_json(base_url: str, method: str, path: str, payload: dict | None) ->
 
 
 def run_demo(
-    request: ApiRequest, patient_id: int, config: MockConfig, started_at: datetime
+    request: ApiRequest,
+    patient_id: int,
+    config: MockConfig,
+    started_at: datetime | None = None,
 ) -> dict:
     patient = request("GET", f"/patients/{patient_id}", None)
     if patient["is_synthetic"] is not True:
@@ -53,16 +57,20 @@ def run_demo(
     ):
         raise ValueError(f"Exercise {config.exercise} has an incompatible movement")
 
+    now = utc_now().replace(tzinfo=UTC)
+    duration = timedelta(milliseconds=config.duration_ms)
     session_data = SessionCreate(
         patient_id=patient_id,
         exercise_id=exercise["id"],
         side=patient["affected_side"],
         measurement_source="mock",
-        started_at=started_at,
+        started_at=started_at if started_at is not None else now - duration,
     )
-    completion = SessionComplete(
-        ended_at=session_data.started_at + timedelta(milliseconds=config.duration_ms)
-    )
+    completion = SessionComplete(ended_at=session_data.started_at + duration)
+    if completion.ended_at > now:
+        raise ValueError(
+            "Accelerated mock session must end at or before the current UTC time"
+        )
     session = request("POST", "/sessions", session_data.model_dump(mode="json"))
     session_path = f"/sessions/{session['id']}"
     total = invalid = 0
@@ -106,7 +114,7 @@ def main() -> None:
             partial(request_json, args.base_url),
             args.patient_id,
             config,
-            args.started_at if args.started_at is not None else datetime.now(UTC),
+            args.started_at,
         )
         print(json.dumps(result))
     except (ValueError, OverflowError, RuntimeError) as exc:

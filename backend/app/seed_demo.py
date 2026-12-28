@@ -19,19 +19,21 @@ from app.models.rehabilitation import (
     Measurement,
     Patient,
     RehabilitationSession,
+    utc_now,
 )
 from app.schemas.rehabilitation import ExerciseCreate, PatientCreate
 from app.services.mock_measurements import EXERCISES, MockConfig, mock_measurements
 from app.services.session_completion import finalize_session
 
 SCENARIOS = ("Improving", "Stable", "Fluctuating")
+DEFAULT_REFERENCE_DATE = date(2026, 12, 28)
 
 
 class SeedConfig(BaseModel):
     seed: int = 42
     patients: PositiveInt = 15
     sessions: PositiveInt = 240
-    reference_date: Annotated[date, Field(ge=date(1, 1, 29))] = date(2027, 1, 4)
+    reference_date: Annotated[date, Field(ge=date(1, 1, 29))] = DEFAULT_REFERENCE_DATE
 
 
 @dataclass
@@ -97,6 +99,11 @@ def build_plan(
 
 
 def seed_demo(config: SeedConfig, settings: Settings | None = None) -> SeedResult:
+    if config.reference_date > utc_now().date():
+        raise ValueError(
+            "Historical seed reference_date must be on or before the current UTC date"
+        )
+
     # A versioned namespace separates generated patients from existing demo profiles.
     fingerprint = sha256(config.model_dump_json().encode()).hexdigest()[:20]
     batch = f"DEMO-P3-V1-{fingerprint}"
@@ -253,7 +260,7 @@ def main() -> None:
     parser.add_argument("--patients", type=int, default=15)
     parser.add_argument("--sessions", type=int, default=240)
     parser.add_argument(
-        "--reference-date", type=date.fromisoformat, default=date(2027, 1, 4)
+        "--reference-date", type=date.fromisoformat, default=DEFAULT_REFERENCE_DATE
     )
     try:
         config = SeedConfig(**vars(parser.parse_args()))
