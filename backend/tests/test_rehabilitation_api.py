@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -8,9 +9,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.main import app
-from app.models.rehabilitation import RehabilitationSession
+from app.models.rehabilitation import Measurement, RehabilitationSession
+from app.routers import sessions
 
 API = "/api/v1"
+SESSION_START = "2024-01-02T03:00:00Z"
+SESSION_END = "2024-01-02T03:00:02Z"
 PATIENT = {
     "patient_code": "TEST-001",
     "display_name": "Demo Patient",
@@ -55,6 +59,7 @@ def session_payload(client: TestClient) -> dict:
         "exercise_id": exercise.json()["id"],
         "side": "right",
         "measurement_source": "mock",
+        "started_at": SESSION_START,
     }
 
 
@@ -198,7 +203,9 @@ def test_missing_and_invalid_identifiers(
         {"rom_deg": "NaN"},
         {"timestamp_ms": -1},
         {"repetitions": -1},
-        {"measurement_valid": False, "invalid_reason": " "},
+        {"measurement_valid": False, "angle_deg": None},
+        {"measurement_valid": False, "angle_deg": None, "invalid_reason": " "},
+        {"measurement_valid": False, "angle_deg": 0, "invalid_reason": "occlusion"},
         {"measurement_valid": True, "invalid_reason": "occlusion"},
     ],
 )
@@ -232,7 +239,7 @@ def test_completion_uses_valid_samples(client: TestClient, session_url: str) -> 
         MEASUREMENT
         | {
             "timestamp_ms": 1900,
-            "angle_deg": 180,
+            "angle_deg": None,
             "repetitions": 100,
             "measurement_valid": False,
             "invalid_reason": "occlusion",
@@ -240,6 +247,14 @@ def test_completion_uses_valid_samples(client: TestClient, session_url: str) -> 
     ]
     responses = [client.post(measurements_url, json=sample) for sample in samples]
     assert [response.status_code for response in responses] == [201, 201, 201]
+    assert responses[2].json()["angle_deg"] is None
+
+    # Simulate a numeric angle stored by an earlier Phase 2 build.
+    with Session(app.state.engine) as db:
+        legacy_sample = db.get(Measurement, responses[2].json()["id"])
+        legacy_sample.angle_deg = 180
+        db.commit()
+
     recorded = client.get(measurements_url).json()
     assert recorded == [responses[index].json() for index in (1, 0, 2)]
     assert all(
@@ -247,7 +262,7 @@ def test_completion_uses_valid_samples(client: TestClient, session_url: str) -> 
         for record in recorded
     )
 
-    response = client.patch(f"{session_url}/complete")
+    response = client.patch(f"{session_url}/complete", json={"ended_at": SESSION_END})
     assert response.status_code == 200
     summary = response.json()
     assert summary["status"] == "completed"
@@ -257,28 +272,78 @@ def test_completion_uses_valid_samples(client: TestClient, session_url: str) -> 
         70,
     )
     assert summary["repetitions"] == 2
-    assert summary["ended_at"].endswith("Z")
+    assert summary["ended_at"] == SESSION_END
     assert client.get(session_url).json() == summary
     assert client.patch(f"{session_url}/complete").status_code == 409
     assert client.post(measurements_url, json=MEASUREMENT).status_code == 409
+
+
+@pytest.mark.parametrize("measurement_valid", [True, False])
+def test_completion_rejects_latest_timestamp_past_duration(
+    client: TestClient, session_url: str, measurement_valid: bool
+) -> None:
+    measurements_url = f"{session_url}/measurements"
+    latest = MEASUREMENT | {
+        "measurement_valid": measurement_valid,
+        "angle_deg": 95 if measurement_valid else None,
+        "invalid_reason": None if measurement_valid else "occlusion",
+    }
+    assert client.post(measurements_url, json=latest).status_code == 201
+    earlier = MEASUREMENT | {"timestamp_ms": 300}
+    assert client.post(measurements_url, json=earlier).status_code == 201
+    before = client.get(session_url).json()
+
+    response = client.patch(
+        f"{session_url}/complete", json={"ended_at": "2024-01-02T03:00:01.499999Z"}
+    )
+    assert response.status_code == 422
+    assert (
+        response.json()["detail"]
+        == "Latest measurement timestamp_ms exceeds session duration"
+    )
+    assert client.get(session_url).json() == before
+
+    response = client.patch(
+        f"{session_url}/complete", json={"ended_at": "2024-01-02T10:00:01.500+07:00"}
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "completed"
+    assert response.json()["ended_at"] == "2024-01-02T03:00:01.500000Z"
+
+
+def test_completion_with_default_end_checks_duration(
+    client: TestClient, session_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert (
+        client.post(f"{session_url}/measurements", json=MEASUREMENT).status_code == 201
+    )
+    monkeypatch.setattr(sessions, "utc_now", lambda: datetime(2024, 1, 2, 3, 0, 1))
+    assert client.patch(f"{session_url}/complete").status_code == 422
+    assert client.get(session_url).json()["status"] == "in_progress"
+    monkeypatch.setattr(sessions, "utc_now", lambda: datetime(2024, 1, 2, 3, 0, 2))
+    response = client.patch(f"{session_url}/complete")
+    assert response.status_code == 200
+    assert response.json()["ended_at"] == SESSION_END
 
 
 def test_no_valid_angles_and_completion_time(
     client: TestClient, session_url: str
 ) -> None:
     invalid = MEASUREMENT | {
-        "angle_deg": None,
         "measurement_valid": False,
         "invalid_reason": "missing landmarks",
     }
-    assert client.post(f"{session_url}/measurements", json=invalid).status_code == 201
+    del invalid["angle_deg"]
+    recorded = client.post(f"{session_url}/measurements", json=invalid)
+    assert recorded.status_code == 201
+    assert recorded.json()["angle_deg"] is None
     assert (
         client.patch(
             f"{session_url}/complete", json={"ended_at": "2000-01-01T00:00:00Z"}
         ).status_code
         == 422
     )
-    response = client.patch(f"{session_url}/complete", json={})
+    response = client.patch(f"{session_url}/complete", json={"ended_at": SESSION_END})
     assert response.status_code == 200
     summary = response.json()
     assert (

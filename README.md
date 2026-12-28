@@ -82,6 +82,7 @@ Base URL cho frontend là `http://localhost:8000/api/v1`. Swagger tại `http://
 | GET, POST | `/api/v1/patients` |
 | GET | `/api/v1/patients/{patient_id}` |
 | GET, POST | `/api/v1/exercises` |
+| GET | `/api/v1/exercises/{exercise_id}` |
 | GET, POST | `/api/v1/sessions` (GET hỗ trợ `?patient_id=1`) |
 | GET | `/api/v1/sessions/{session_id}` |
 | PATCH | `/api/v1/sessions/{session_id}/complete` |
@@ -124,6 +125,8 @@ Ví dụ nội dung POST theo thứ tự tạo danh mục động tác, bắt đ
 | `/sessions/1/measurements` | `{"timestamp_ms":1500,"angle_deg":92.5,"rom_deg":0,"repetitions":1,"measurement_valid":true,"is_synthetic":true}` |
 
 Gọi PATCH `/sessions/1/complete` với `{}` hoặc không gửi body để kết thúc phiên và nhận tổng kết. POST trả 201. API dùng 404 khi thiếu bản ghi, 409 khi trùng mã hoặc phiên đã đóng và 422 khi đầu vào không hợp lệ.
+
+Khi nhập phiên giả lập trong quá khứ, gửi `started_at` khi tạo phiên và `ended_at` khi hoàn tất. `timestamp_ms` lớn nhất phải nằm trong thời lượng phiên, kể cả khi phép đo cuối không hợp lệ. Khi gửi phép đo không hợp lệ, đặt `angle_deg` thành `null` hoặc bỏ trường này và gửi `invalid_reason`.
 
 SQLite lưu hồ sơ, danh mục động tác khuỷu tay, phiên tập và phép đo. Hồ sơ luôn giả lập. Nguồn `mock` hoặc `camera` của phiên xác định cờ giả lập cho phiên và phép đo. Xem quan hệ, công thức ROM và cách ánh xạ sự kiện AI trong [thiết kế cơ sở dữ liệu](docs/database-schema.md) và [hợp đồng đo lường](docs/ai-measurement-contract.md).
 

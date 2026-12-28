@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import func, select
@@ -85,6 +86,17 @@ def complete_session(
         ended_at = payload.ended_at.replace(tzinfo=None)
     if ended_at < session.started_at:
         raise HTTPException(422, "ended_at must be at or after started_at")
+
+    duration_ms = (ended_at - session.started_at) // timedelta(milliseconds=1)
+    latest_timestamp_ms = db.scalar(
+        select(func.max(Measurement.timestamp_ms)).where(
+            Measurement.session_id == session.id
+        )
+    )
+    if latest_timestamp_ms is not None and latest_timestamp_ms > duration_ms:
+        raise HTTPException(
+            422, "Latest measurement timestamp_ms exceeds session duration"
+        )
 
     min_angle, max_angle, repetitions = db.execute(
         select(

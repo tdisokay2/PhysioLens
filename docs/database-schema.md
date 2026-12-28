@@ -18,8 +18,8 @@ Các bảng dùng khóa chính số nguyên. Một bệnh nhân và một độn
 ## Vòng đời và tổng kết
 
 - Phiên bắt đầu ở trạng thái `in_progress`. Chỉ phiên đang chạy có thể nhận phép đo và hoàn tất. Schema hỗ trợ đọc trạng thái `cancelled`. Giai đoạn 2 cung cấp endpoint chuyển sang `completed`.
-- `started_at` và `ended_at` mặc định dùng giờ máy chủ. Có thể gửi thời gian ISO 8601 có múi giờ. Backend chuẩn hóa trước khi ghi SQLite và API trả UTC với hậu tố `Z`. Thời điểm kết thúc phải từ thời điểm bắt đầu trở đi.
-- Góc và ROM của phép đo là số hữu hạn từ 0 đến 180 độ. Phép đo hợp lệ cần góc và có `invalid_reason=null`. Phép đo lỗi cần lý do và có thể lưu `angle_deg=null`.
+- `started_at` và `ended_at` mặc định dùng giờ máy chủ. Có thể gửi thời gian ISO 8601 có múi giờ, kể cả khi nhập phiên giả lập trong quá khứ. Backend chuẩn hóa trước khi ghi SQLite và API trả UTC với hậu tố `Z`. Khi hoàn tất, thời điểm kết thúc phải từ thời điểm bắt đầu trở đi và `timestamp_ms` lớn nhất của tất cả phép đo phải nằm trong thời lượng phiên.
+- Giá trị góc và ROM dạng số phải hữu hạn và từ 0 đến 180 độ. Phép đo hợp lệ cần góc và có `invalid_reason=null`. Khi ghi phép đo lỗi, API yêu cầu lý do và `angle_deg=null` (có thể bỏ trường góc). Khi đọc phép đo lỗi đã lưu trước đây, API trả `angle_deg=null` và giữ nguyên dữ liệu SQLite.
 - Khi hoàn tất, tổng kết lấy góc nhỏ nhất, góc lớn nhất và số lần lặp tích lũy lớn nhất trong các phép đo hợp lệ. ROM bằng góc lớn nhất trừ góc nhỏ nhất. Một góc hợp lệ cho ROM bằng 0. Khi không có góc hợp lệ, góc nhỏ nhất, góc lớn nhất và ROM đều là `null`, số lần lặp là 0.
 - Backend bỏ qua ROM tức thời của nguồn và mọi phép đo lỗi khi tổng kết. SQLite tuần tự hóa việc ghi phép đo và hoàn tất phiên trong các giao dịch ghi.
 

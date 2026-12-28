@@ -9,6 +9,7 @@ from pydantic import (
     Field,
     StrictBool,
     StringConstraints,
+    field_serializer,
     field_validator,
     model_validator,
 )
@@ -147,8 +148,10 @@ class MeasurementCreate(MeasurementFields, APIRequest):
                 raise ValueError(
                     "A valid measurement requires an angle and no invalid_reason"
                 )
-        elif self.invalid_reason is None:
-            raise ValueError("An invalid measurement requires invalid_reason")
+        elif self.angle_deg is not None or self.invalid_reason is None:
+            raise ValueError(
+                "An invalid measurement requires a null angle and an invalid_reason"
+            )
         return self
 
 
@@ -156,3 +159,8 @@ class MeasurementResponse(MeasurementFields, APIResponse):
     id: int
     session_id: int
     created_at: StoredTimestamp
+
+    @field_serializer("angle_deg")
+    def serialize_angle(self, angle_deg: float | None) -> float | None:
+        # Earlier Phase 2 builds accepted angles on invalid measurements.
+        return angle_deg if self.measurement_valid else None
