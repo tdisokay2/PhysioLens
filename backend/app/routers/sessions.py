@@ -1,8 +1,7 @@
 from collections.abc import Sequence
-from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.database.connection import Database
 from app.models.rehabilitation import (
@@ -20,6 +19,7 @@ from app.schemas.rehabilitation import (
     SessionCreate,
     SessionResponse,
 )
+from app.services.session_completion import finalize_session
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -84,36 +84,10 @@ def complete_session(
     ended_at = utc_now()
     if payload is not None and payload.ended_at is not None:
         ended_at = payload.ended_at.replace(tzinfo=None)
-    if ended_at < session.started_at:
-        raise HTTPException(422, "ended_at must be at or after started_at")
-
-    duration_ms = (ended_at - session.started_at) // timedelta(milliseconds=1)
-    latest_timestamp_ms = db.scalar(
-        select(func.max(Measurement.timestamp_ms)).where(
-            Measurement.session_id == session.id
-        )
-    )
-    if latest_timestamp_ms is not None and latest_timestamp_ms > duration_ms:
-        raise HTTPException(
-            422, "Latest measurement timestamp_ms exceeds session duration"
-        )
-
-    min_angle, max_angle, repetitions = db.execute(
-        select(
-            func.min(Measurement.angle_deg),
-            func.max(Measurement.angle_deg),
-            func.max(Measurement.repetitions),
-        ).where(
-            Measurement.session_id == session.id,
-            Measurement.measurement_valid.is_(True),
-        )
-    ).one()
-    session.min_angle_deg = min_angle
-    session.max_angle_deg = max_angle
-    session.rom_deg = max_angle - min_angle if min_angle is not None else None
-    session.repetitions = repetitions or 0
-    session.ended_at = ended_at
-    session.status = "completed"
+    try:
+        finalize_session(db, session, ended_at)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     db.commit()
     db.refresh(session)
     return session
