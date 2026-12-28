@@ -2,25 +2,49 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import FastAPI
-from sqlalchemy import text
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.core.config import Settings
 from app.database.connection import create_sqlite_engine
+from app.models.rehabilitation import Base
+from app.routers import catalog, sessions
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     engine = create_sqlite_engine(Settings().sqlite_path)
     try:
-        with engine.connect() as connection:
-            connection.execute(text("SELECT 1"))
+        Base.metadata.create_all(engine)
+        app.state.engine = engine
         yield
     finally:
         engine.dispose()
 
 
 app = FastAPI(title="PhysioLens API", version="0.1.0", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=Settings().cors_origins,
+    allow_methods=["GET", "POST", "PATCH"],
+    allow_headers=["Content-Type"],
+)
+app.include_router(catalog.router, prefix="/api/v1")
+app.include_router(sessions.router, prefix="/api/v1")
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(
+    _request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    # The rejected input may contain a number that cannot be serialized as JSON.
+    detail = [
+        {"loc": error["loc"], "msg": error["msg"], "type": error["type"]}
+        for error in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": detail})
 
 
 @app.get("/health", tags=["health"])

@@ -21,3 +21,14 @@
 - `angle_deg` là `null` khi phép đo thiếu hoặc không hợp lệ. `invalid_reason` mô tả lỗi khi `measurement_valid=false`.
 - ROM dựa trên các góc hợp lệ theo quy ước động tác. Cần thống nhất chiều đo góc, cách cập nhật ROM, số lần lặp và mã lỗi trước khi tích hợp.
 - Sự kiện mock mang cờ `is_synthetic=true` và phải có nhãn mô phỏng trên giao diện, kể cả khi webcam đang mở.
+
+## Ánh xạ vào API giai đoạn 2
+
+Adapter có thể giữ sự kiện AI ở định dạng dự thảo phía trên. Khi lưu, tạo phiên với bệnh nhân, động tác, bên đo và nguồn đo, rồi liên kết mã phiên của Engine (ví dụ `SES-001`) với ID số nguyên do API trả về. Gửi `POST /api/v1/sessions/{session_id}/measurements` với `timestamp_ms`, `angle_deg`, `rom_deg`, `repetitions`, `measurement_valid`, `invalid_reason` và `is_synthetic`. ID phiên nằm trong URL. `exercise` và `side` thuộc dữ liệu của phiên.
+
+Quy ước để Huy rà soát khi tích hợp:
+
+- `repetitions` là số đếm tích lũy trong một phiên. Backend lấy số đếm lớn nhất trên các phép đo hợp lệ và tính ROM phiên từ góc hợp lệ lớn nhất trừ góc hợp lệ nhỏ nhất.
+- Phép đo hợp lệ cần `angle_deg` từ 0 đến 180 và `invalid_reason=null`. Với `measurement_valid=false`, adapter gửi `angle_deg=null` (hoặc bỏ trường này) và một `invalid_reason` có nội dung. API trả HTTP 422 nếu phép đo lỗi có góc dạng số. Khi đọc bản ghi cũ, API trả `angle_deg=null` cho phép đo lỗi. Tổng kết phiên bỏ qua các phép đo lỗi.
+- Khi hoàn tất phiên, `timestamp_ms` lớn nhất của mọi phép đo, kể cả phép đo lỗi, phải nhỏ hơn hoặc bằng thời lượng từ `started_at` đến `ended_at`. Nếu vượt thời lượng, API trả HTTP 422 và phiên vẫn đang chạy.
+- Chọn `measurement_source=mock` cho dữ liệu mô phỏng và `measurement_source=camera` cho số liệu webcam. Cờ `is_synthetic` của từng phép đo phải khớp nguồn của phiên, độc lập với hồ sơ bệnh nhân giả lập.
