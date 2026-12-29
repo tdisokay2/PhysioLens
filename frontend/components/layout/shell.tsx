@@ -1,0 +1,124 @@
+"use client";
+
+import {
+	Activity,
+	ChevronRight,
+	CircleHelp,
+	FlaskConical,
+	History,
+	LayoutGrid,
+	Plus,
+	UsersRound,
+} from "lucide-react";
+import { motion, MotionConfig } from "motion/react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { ReactNode } from "react";
+
+const navigation = [
+	{ href: "/", label: "Tổng quan", icon: LayoutGrid },
+	{ href: "/patients", label: "Hồ sơ bệnh nhân", icon: UsersRound },
+	{ href: "/sessions/new", label: "Phiên đo mới", icon: Activity },
+	{ href: "/sessions", label: "Lịch sử phiên đo", icon: History },
+];
+
+export function BrandMark() {
+	return (
+		<span className="brand-mark" aria-hidden="true">
+			<Activity size={21} strokeWidth={2.55} />
+		</span>
+	);
+}
+
+export function Shell({ children }: { children: ReactNode }) {
+	const path = usePathname();
+	const active =
+		navigation.find(({ href }) => path === href) ??
+		(path.startsWith("/patients/") ? navigation[1] : navigation[3]);
+	function confirmNavigation(event: { preventDefault(): void }) {
+		if (
+			window.sessionStorage.getItem("physiolens:writing") &&
+			!window.confirm(
+				"Rời màn hình đo? Các mẫu đã lưu vẫn có trong lịch sử và bạn có thể mở lại phiên.",
+			)
+		)
+			event.preventDefault();
+	}
+	return (
+		<MotionConfig reducedMotion="user" transition={{ duration: 0.21 }}>
+			<a className="skip-link" href="#main">
+				Đến nội dung chính
+			</a>
+			<div className="shell">
+				<aside className="rail">
+					<Link
+						href="/"
+						className="brand"
+						aria-label="PhysioLens · Tổng quan"
+						onNavigate={confirmNavigation}
+					>
+						<BrandMark />
+						<span>
+							PhysioLens<small>MOTION INTELLIGENCE</small>
+						</span>
+					</Link>
+					<nav aria-label="Điều hướng chính">
+						<p className="rail-label">KHÔNG GIAN LÀM VIỆC</p>
+						{navigation.map(({ href, label, icon: Icon }) => (
+							<Link
+								key={href}
+								href={href}
+								aria-current={active.href === href ? "page" : undefined}
+								className="nav-link"
+								onNavigate={href === path ? undefined : confirmNavigation}
+							>
+								{active.href === href && (
+									<motion.span
+										className="nav-active"
+										layoutId="nav-active"
+										aria-hidden="true"
+									/>
+								)}
+								<Icon size={18} />
+								<span>{label}</span>
+							</Link>
+						))}
+					</nav>
+					<div className="rail-footer">
+						<div className="rail-note">
+							<CircleHelp size={17} />
+							<div>
+								<strong>Không gian demo</strong>
+								<small>Hồ sơ và số liệu mô phỏng</small>
+							</div>
+						</div>
+						<div className="rail-event">
+							VINMEC HACKATHON K5 <span>E08</span>
+						</div>
+					</div>
+				</aside>
+				<div className="workspace">
+					<header className="topbar">
+						<span className="breadcrumb">
+							PhysioLens <ChevronRight size={14} />{" "}
+							<strong>{active.label}</strong>
+						</span>
+						<div className="top-actions">
+							<span className="environment">
+								<FlaskConical size={14} /> Môi trường giả lập
+							</span>
+							{path !== "/sessions/new" && (
+								<Link className="quick-start" href="/sessions/new">
+									<Plus size={16} /> <span>Phiên mới</span>
+								</Link>
+							)}
+						</div>
+					</header>
+					<main id="main" className="main">
+						{children}
+					</main>
+				</div>
+			</div>
+		</MotionConfig>
+	);
+}

@@ -278,6 +278,37 @@ def test_completion_uses_valid_samples(client: TestClient, session_url: str) -> 
     assert client.post(measurements_url, json=MEASUREMENT).status_code == 409
 
 
+@pytest.mark.parametrize(
+    ("minimum", "maximum"), [(0.0, 79.345678), (25.121337, 104.949873), (0.0, 0.0)]
+)
+def test_completion_preserves_angle_precision_and_zero(
+    client: TestClient, session_url: str, minimum: float, maximum: float
+) -> None:
+    for payload in [
+        MEASUREMENT | {"timestamp_ms": 0, "angle_deg": minimum},
+        MEASUREMENT | {"timestamp_ms": 500, "angle_deg": maximum},
+        MEASUREMENT
+        | {
+            "timestamp_ms": 1900,
+            "angle_deg": None,
+            "rom_deg": 180,
+            "repetitions": 100,
+            "measurement_valid": False,
+            "invalid_reason": "occlusion",
+        },
+    ]:
+        assert (
+            client.post(f"{session_url}/measurements", json=payload).status_code == 201
+        )
+    response = client.patch(f"{session_url}/complete", json={"ended_at": SESSION_END})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["min_angle_deg"] == minimum
+    assert result["max_angle_deg"] == maximum
+    assert result["rom_deg"] == maximum - minimum
+    assert result["repetitions"] == MEASUREMENT["repetitions"]
+
+
 @pytest.mark.parametrize("measurement_valid", [True, False])
 def test_completion_rejects_latest_timestamp_past_duration(
     client: TestClient, session_url: str, measurement_valid: bool
@@ -417,5 +448,5 @@ def test_cors_and_openapi(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
     assert (
         sum(len(methods) for path, methods in paths.items() if path.startswith(API))
-        == 12
+        == 14
     )

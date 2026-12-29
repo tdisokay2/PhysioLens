@@ -23,6 +23,15 @@ from app.seed_demo import SeedConfig, seed_demo
 from app.services.mock_measurements import MockConfig, mock_measurements
 
 
+def test_mock_reports_unrounded_angles_and_running_range() -> None:
+    valid = []
+    for event in mock_measurements(MockConfig(amplitude_deg=73.25713)):
+        if event.measurement_valid:
+            valid.append(event.angle_deg)
+            assert event.rom_deg == max(valid) - min(valid)
+    assert any(angle != round(angle, 2) for angle in valid)
+
+
 def snapshot(settings: Settings) -> list[list[tuple]]:
     engine = create_sqlite_engine(settings.sqlite_path)
     try:
