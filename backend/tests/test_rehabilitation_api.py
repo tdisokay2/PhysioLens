@@ -417,5 +417,5 @@ def test_cors_and_openapi(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
     assert (
         sum(len(methods) for path, methods in paths.items() if path.startswith(API))
-        == 12
+        == 14
     )

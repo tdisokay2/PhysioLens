@@ -60,6 +60,8 @@ npm run dev
 
 Mở `http://localhost:3000`.
 
+Frontend chuyển tiếp `/api/v1/*` cùng origin tới `PHYSIOLENS_BACKEND_URL`. Local mặc định dùng `http://127.0.0.1:8000`. Nếu đổi cổng API, đặt `$env:PHYSIOLENS_BACKEND_URL = 'http://127.0.0.1:8001'` trước khi chạy Next.js. Compose đặt địa chỉ nội bộ `http://backend:8000`. Trình duyệt chỉ gọi frontend và không cần biết hostname Docker.
+
 ## Chạy bằng Docker Compose
 
 Cần Docker Engine hoặc Docker Desktop có Compose. Từ thư mục gốc của repo, chạy các lệnh sau.
@@ -70,11 +72,11 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Frontend và API dùng cùng địa chỉ như khi chạy local. Thêm `--watch` vào lệnh `docker compose up --build` để đồng bộ thay đổi trong `frontend/app/` và `backend/app/` khi phát triển. SQLite dùng volume `sqlite-data`. Dừng bằng `docker compose down` để giữ tệp SQLite cho lần chạy sau.
+Frontend và API dùng cùng địa chỉ như khi chạy local. Thêm `--watch` vào lệnh `docker compose up --build` để đồng bộ các thư mục mã nguồn, ảnh frontend và backend khi phát triển. SQLite dùng volume `sqlite-data`. Dừng bằng `docker compose down` để giữ tệp SQLite cho lần chạy sau.
 
 ## API giai đoạn 2
 
-Base URL cho frontend là `http://localhost:8000/api/v1`. Swagger tại `http://localhost:8000/docs` mô tả request và response. Cấu hình `PHYSIOLENS_CORS_ORIGINS` trong `.env` bằng mảng JSON. Mặc định cho phép `http://localhost:3000` và `http://127.0.0.1:3000`.
+Frontend gọi `/api/v1` trên cùng origin. API trực tiếp ở `http://localhost:8000/api/v1` và Swagger ở `http://localhost:8000/docs`. Các client gọi API trực tiếp từ trình duyệt dùng danh sách origin trong `PHYSIOLENS_CORS_ORIGINS` nếu cần.
 
 | Phương thức | Đường dẫn |
 |---|---|
@@ -87,6 +89,10 @@ Base URL cho frontend là `http://localhost:8000/api/v1`. Swagger tại `http://
 | GET | `/api/v1/sessions/{session_id}` |
 | PATCH | `/api/v1/sessions/{session_id}/complete` |
 | GET, POST | `/api/v1/sessions/{session_id}/measurements` |
+| GET | `/api/v1/dashboard/counts` (số lượng hồ sơ, động tác, phiên, phiên hoàn tất và mẫu) |
+| POST | `/api/v1/mock/measurements` (mẫu mô phỏng, không ghi SQLite) |
+
+Mock adapter nhận JSON `{"exercise_id":1,"duration_ms":12000,"interval_ms":200,"seed":42}`. Thời lượng từ 4.000 đến 60.000 ms, khoảng lấy mẫu từ 100 đến 1.000 ms. ID động tác lấy từ danh mục. Kết quả là danh sách `MeasurementCreate` gồm mẫu đầu và mẫu cuối. Dashboard đếm bản ghi trong SQLite, tránh tải các phép đo riêng lẻ.
 
 Ví dụ tạo hồ sơ giả lập trong PowerShell.
 
@@ -130,7 +136,7 @@ Khi nhập phiên giả lập trong quá khứ, gửi `started_at` khi tạo phi
 
 SQLite lưu hồ sơ, danh mục động tác khuỷu tay, phiên tập và phép đo. Hồ sơ luôn giả lập. Nguồn `mock` hoặc `camera` của phiên xác định cờ giả lập cho phiên và phép đo. Xem quan hệ, công thức ROM và cách ánh xạ sự kiện AI trong [thiết kế cơ sở dữ liệu](docs/database-schema.md) và [hợp đồng đo lường](docs/ai-measurement-contract.md).
 
-API và cơ sở dữ liệu được bổ sung dữ liệu demo bằng công cụ giai đoạn 3. Camera, AI Engine, giao diện lịch sử, xuất CSV và xác thực thuộc phạm vi các giai đoạn sau.
+Camera, AI Engine, xuất CSV và xác thực thuộc phạm vi các giai đoạn sau.
 
 ## Dữ liệu giả lập và mock giai đoạn 3
 
@@ -157,6 +163,30 @@ Có thể chọn `elbow_flexion` hoặc `elbow_extension`. Demo gửi phép đo 
 
 Các quỹ đạo cải thiện, ổn định và dao động chỉ phục vụ trình diễn. Toàn bộ phép đo mock mang `is_synthetic=true`, kể cả khi webcam đang mở. Xem [giả định dữ liệu demo](datasets/README.md) và [bàn giao tích hợp AI](docs/ai-measurement-contract.md).
 
+## Trình diễn dashboard giai đoạn 4
+
+Từ thư mục gốc, khởi động dịch vụ và nạp lô demo một lần. Lệnh seed có thể chạy lại an toàn.
+
+```powershell
+docker compose up --build -d --wait
+docker compose exec -T backend python -m app.seed_demo
+```
+
+Mở `http://localhost:3000`. Từ **Tổng quan**, mở **Hồ sơ bệnh nhân** để xem biểu đồ ROM hoặc tạo hồ sơ giả lập. Chọn **Phiên đo mới**, chọn hồ sơ, động tác và bên đo rồi bấm **Bắt đầu đo**. Mẫu phát dần trong khoảng 12 giây. Bấm **Dừng và hoàn tất** để chốt phần đã lưu, hoặc đợi phát hết rồi bấm **Hoàn tất phiên**. Mở dòng thời gian từ tổng kết hoặc tra trong **Lịch sử phiên đo**.
+
+| Đường dẫn | Chức năng |
+|---|---|
+| `/` | Số liệu tổng quan và các phiên gần đây |
+| `/patients` | Tìm, lọc, sắp xếp và tạo hồ sơ |
+| `/patients/[id]` | Tiến trình theo động tác, bên đo và nguồn đo |
+| `/sessions/new` | Thiết lập và theo dõi phiên mô phỏng |
+| `/sessions` | Lịch sử phiên với bộ lọc theo ngày UTC |
+| `/sessions/[id]` | Tổng kết đã lưu và dòng thời gian mẫu |
+
+Nếu rời màn hình hoặc mất kết nối, mở phiên đang diễn ra từ lịch sử để kiểm tra trạng thái trên máy chủ rồi hoàn tất phần đã lưu. Phiên camera đã có trong SQLite có thể được xem trong lịch sử. Màn hình đo mới chỉ phát dữ liệu mô phỏng. Bộ lọc lịch sử chạy trên dữ liệu phiên đã tải, phù hợp quy mô demo. Các bảng phân trang 10 dòng.
+
+Xem [thiết kế và luồng dữ liệu dashboard](docs/frontend-dashboard.md).
+
 ## Kiểm tra
 
 Từ `frontend/`, chạy các lệnh kiểm tra frontend.
@@ -164,8 +194,13 @@ Từ `frontend/`, chạy các lệnh kiểm tra frontend.
 ```powershell
 npm ci
 npm run lint
+npm test
+npx playwright install chromium
+npm run test:e2e
 npm run build
 ```
+
+Playwright khởi động backend ở cổng 8104 và frontend ở 3104 với tệp SQLite tạm riêng. Công cụ dùng `backend/.venv` theo mặc định. Đặt `$env:PHYSIOLENS_TEST_PYTHON` nếu cần trỏ tới Python khác đã cài dependencies backend.
 
 Từ `backend/`, dùng môi trường đã cài `requirements-dev.txt`. Pytest tạo cơ sở dữ liệu SQLite tạm riêng cho mỗi bài kiểm tra.
 
