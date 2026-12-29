@@ -180,10 +180,30 @@ Mở `http://localhost:3000`. Từ **Tổng quan**, mở **Hồ sơ bệnh nhân
 | `/patients` | Tìm, lọc, sắp xếp và tạo hồ sơ |
 | `/patients/[id]` | Tiến trình theo động tác, bên đo và nguồn đo |
 | `/sessions/new` | Thiết lập và theo dõi phiên mô phỏng |
-| `/sessions` | Lịch sử phiên với bộ lọc theo ngày UTC |
+| `/sessions` | Lịch sử phiên với bộ lọc theo ngày Việt Nam |
 | `/sessions/[id]` | Tổng kết đã lưu và dòng thời gian mẫu |
 
 Nếu rời màn hình hoặc mất kết nối, mở phiên đang diễn ra từ lịch sử để kiểm tra trạng thái trên máy chủ rồi hoàn tất phần đã lưu. Phiên camera đã có trong SQLite có thể được xem trong lịch sử. Màn hình đo mới chỉ phát dữ liệu mô phỏng. Bộ lọc lịch sử chạy trên dữ liệu phiên đã tải, phù hợp quy mô demo. Các bảng phân trang 10 dòng.
+
+Chọn **Mở rộng màn hình** để trình chiếu. Trình duyệt dùng chế độ toàn màn hình nếu hỗ trợ, hoặc mở rộng trong cửa sổ. Bấm Escape hoặc **Thoát mở rộng** để quay về bố cục thường. Phiên và luồng mẫu giữ nguyên khi đổi chế độ.
+
+**Thời lượng đo** là độ lệch của mẫu đã lưu cuối cùng so với lúc bắt đầu phiên, gồm cả mẫu mất theo dõi. **Thời lượng phiên** tính từ lúc bắt đầu đến khi hoàn tất. Ký hiệu `—` thể hiện chưa có mẫu đo hoặc chưa có thời điểm kết thúc. Giao diện hiển thị theo giờ Việt Nam (UTC+7) và giữ timestamp UTC trong API.
+
+### Bộ dữ liệu trình diễn độc lập
+
+Mở một cửa sổ PowerShell riêng ở thư mục gốc. Dự án Compose `physiolens-demo` tạo volume riêng và dùng các cổng khác với môi trường phát triển. Lần seed đầu trên volume mới tạo 15 hồ sơ, 2 động tác, 240 phiên và 19.480 mẫu giả lập. Các phiên tạo trong buổi demo sẽ tiếp tục nằm trên volume này.
+
+```powershell
+$env:PHYSIOLENS_FRONTEND_PORT = '3001'
+$env:PHYSIOLENS_BACKEND_PORT = '8001'
+# Dùng URL nội bộ của backend thuộc cùng dự án Compose.
+$env:PHYSIOLENS_BACKEND_URL = 'http://backend:8000'
+docker compose -p physiolens-demo up --build -d --wait
+docker compose -p physiolens-demo exec -T backend python -m app.seed_demo
+Invoke-RestMethod 'http://localhost:3001/api/v1/dashboard/counts'
+```
+
+Mở `http://localhost:3001`. Dừng bằng `docker compose -p physiolens-demo stop` trong cửa sổ đó. Nếu cần một lô trình diễn mới, dùng tên dự án chưa từng chạy và các cổng còn trống.
 
 Xem [thiết kế và luồng dữ liệu dashboard](docs/frontend-dashboard.md).
 

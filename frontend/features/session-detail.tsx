@@ -14,7 +14,13 @@ import {
 	SummaryMetrics,
 } from "@/components/shared";
 import { Button } from "@/components/ui/button";
-import { dateTime, exerciseLabel, sideLabel } from "@/lib/domain";
+import {
+	dateTime,
+	exerciseLabel,
+	measurementDuration,
+	sideLabel,
+	vietnamTimeLabel,
+} from "@/lib/domain";
 import {
 	exercisesQuery,
 	measurementsQuery,
@@ -79,7 +85,10 @@ export function SessionDetail({ id }: { id: number }) {
 								<SourceBadge source={data.measurement_source} />
 							</div>
 						</div>
-						<SummaryMetrics session={data} />
+						<SummaryMetrics
+							session={data}
+							measurementMs={measurementDuration(samples)}
+						/>
 						<div className="session-facts">
 							<span>
 								Bắt đầu <strong>{dateTime(data.started_at)}</strong>
@@ -87,6 +96,7 @@ export function SessionDetail({ id }: { id: number }) {
 							<span>
 								Kết thúc <strong>{dateTime(data.ended_at)}</strong>
 							</span>
+							<span>{vietnamTimeLabel}</span>
 							<span>
 								Dữ liệu đo{" "}
 								<strong>{data.is_synthetic ? "Giả lập" : "Camera"}</strong>

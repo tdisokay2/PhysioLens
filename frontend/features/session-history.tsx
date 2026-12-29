@@ -29,7 +29,8 @@ import {
 	sideLabel,
 	sourceLabel,
 	statusLabel,
-	utcDate,
+	inLocalDayRange,
+	vietnamTimeLabel,
 } from "@/lib/domain";
 import { exercisesQuery, patientsQuery, sessionsQuery } from "@/lib/queries";
 
@@ -47,7 +48,7 @@ export function DateFilters({
 	return (
 		<>
 			<label className="field" htmlFor="date-start">
-				<span>Từ ngày (UTC)</span>
+				<span>Từ ngày (giờ VN)</span>
 				<Input
 					id="date-start"
 					type="date"
@@ -57,7 +58,7 @@ export function DateFilters({
 				/>
 			</label>
 			<label className="field" htmlFor="date-end">
-				<span>Đến ngày (UTC)</span>
+				<span>Đến ngày (giờ VN)</span>
 				<Input
 					id="date-end"
 					type="date"
@@ -120,16 +121,18 @@ export function SessionsTable({
 			},
 			{
 				id: "started",
-				header: "Bắt đầu",
+				header: "Bắt đầu (giờ VN)",
 				accessorFn: (row) => Date.parse(row.started_at),
 				cell: ({ row }) => dateTime(row.original.started_at),
 			},
 			{
 				id: "duration",
-				header: "Thời lượng",
+				header: "Thời lượng phiên",
 				accessorFn: sessionDuration,
 				cell: ({ row }) => (
-					<span className="mono">{elapsed(sessionDuration(row.original))}</span>
+					<span className="mono">
+						{elapsed(sessionDuration(row.original), true)}
+					</span>
 				),
 			},
 			{
@@ -195,14 +198,12 @@ export function SessionHistory() {
 	const queries = [sessions, patients, exercises];
 	const error = queries.find((query) => query.isError)?.error;
 	const rows = (sessions.data ?? []).filter((item) => {
-		const day = utcDate(item.started_at);
 		return (
 			(!patient || item.patient_id === Number(patient)) &&
 			(!exercise || item.exercise_id === Number(exercise)) &&
 			(!status || item.status === status) &&
 			(!source || item.measurement_source === source) &&
-			(!from || day >= from) &&
-			(!to || day <= to)
+			inLocalDayRange(item.started_at, from, to)
 		);
 	});
 	return (
@@ -231,7 +232,9 @@ export function SessionHistory() {
 					<div className="panel-head">
 						<div>
 							<h2>Phiên phục hồi vận động</h2>
-							<p>{rows.length} phiên phù hợp</p>
+							<p>
+								{rows.length} phiên phù hợp · {vietnamTimeLabel}
+							</p>
 						</div>
 					</div>
 					<div className="filters">

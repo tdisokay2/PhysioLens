@@ -2,13 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
 	angle,
+	dailyActivity,
+	dateLabel,
+	dateTime,
 	elapsed,
+	inLocalDayRange,
+	measurementDuration,
 	nameMatches,
+	observedROM,
+	sessionDuration,
 	timelinePoints,
-	utcDate,
 } from "../lib/domain.ts";
 import { ApiError, request } from "../lib/api.ts";
 import { playMeasurements } from "../lib/playback.ts";
+import { jointArc, jointSweep, radialPoint } from "../lib/joint-geometry.ts";
 
 const sample = (offset, valid = true) => ({
 	timestamp_ms: offset,
@@ -41,7 +48,60 @@ test("invalid angles remain gaps and zero is a valid angle", () => {
 	assert.equal(angle(null), "—");
 	assert.equal(angle(0), "0°");
 	assert.equal(elapsed(null), "—");
-	assert.equal(utcDate("2026-12-29T00:15:00+07:00"), "2026-12-28");
+});
+
+test("running ROM uses raw valid angles even when the sample ROM disagrees", () => {
+	const zero = { ...sample(0), angle_deg: 0 };
+	const fractional = { ...sample(500), angle_deg: 79.345678 };
+	const invalid = { ...sample(1200, false), angle_deg: 180, rom_deg: 180 };
+	assert.equal(observedROM([invalid]), null);
+	assert.equal(observedROM([zero, invalid]), 0);
+	assert.equal(observedROM([zero, fractional, invalid]), 79.345678);
+	assert.equal(angle(observedROM([zero, fractional, invalid])), "79,3°");
+});
+
+test("measurement duration includes invalid offsets and differs from session wall time", () => {
+	const started_at = "2026-12-28T17:00:00Z";
+	const ended_at = "2026-12-28T17:00:15.8Z";
+	assert.equal(measurementDuration([]), null);
+	assert.equal(measurementDuration([sample(0)]), 0);
+	assert.equal(measurementDuration([sample(1200, false), sample(0)]), 1200);
+	assert.equal(elapsed(1200, true), "00:01,2");
+	assert.equal(
+		elapsed(sessionDuration({ started_at, ended_at }), true),
+		"00:15,8",
+	);
+});
+
+test("Vietnamese calendar filters and daily counts agree across midnight", () => {
+	const before = "2026-12-31T16:59:59.999Z";
+	const after = "2026-12-31T17:00:00Z";
+	assert.equal(dateLabel(after), "01/01/2027");
+	assert.equal(dateTime(before), "31/12/2026 23:59");
+	assert.equal(dateTime(after), "01/01/2027 00:00");
+	assert.equal(inLocalDayRange(before, "2027-01-01", "2027-01-01"), false);
+	assert.equal(inLocalDayRange(after, "2027-01-01", "2027-01-01"), true);
+	assert.deepEqual(dailyActivity([after, before, after], 3), [
+		{ day: "2026-12-30", count: 0 },
+		{ day: "2026-12-31", count: 1 },
+		{ day: "2027-01-01", count: 2 },
+	]);
+});
+
+test("joint arc is bounded by both arm rays and uses the smaller signed sweep", () => {
+	const elbow = { x: 5, y: 5 };
+	const shoulder = { x: 15, y: 5 };
+	assert.equal(jointSweep(shoulder, elbow, { x: 15, y: 5 }), 0);
+	assert.equal(jointSweep(shoulder, elbow, { x: 5, y: -5 }), -Math.PI / 2);
+	assert.equal(
+		jointArc(elbow, 0, -Math.PI / 2, 10),
+		"M 15 5 A 10 10 0 0 0 5.000000000000001 -5",
+	);
+	const wrist = radialPoint(elbow, 112, (79.345678 * Math.PI) / 180);
+	assert.ok(
+		Math.abs((jointSweep(shoulder, elbow, wrist) * 180) / Math.PI - 79.345678) <
+			1e-10,
+	);
 });
 
 test("API uses same-origin paths, preserves HTTP status and maps network failures", async (context) => {

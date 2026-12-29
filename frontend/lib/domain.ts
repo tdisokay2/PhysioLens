@@ -82,39 +82,103 @@ export const exerciseLabel = (exercise?: Exercise) =>
 		: "—";
 
 const locale = "vi-VN";
+export const vietnamTimeLabel = "Giờ VN (UTC+7)";
+const timeZone = "Asia/Ho_Chi_Minh";
 const numeric = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
-const shortDate = new Intl.DateTimeFormat(locale, {
-	day: "2-digit",
-	month: "2-digit",
-	timeZone: "UTC",
-});
-const fullDate = new Intl.DateTimeFormat(locale, {
+const localDateTime = new Intl.DateTimeFormat(locale, {
 	day: "2-digit",
 	month: "2-digit",
 	year: "numeric",
 	hour: "2-digit",
 	minute: "2-digit",
-	timeZone: "UTC",
+	timeZone,
 	hourCycle: "h23",
 });
 export const number = (n: number | null) =>
 	n === null ? "—" : numeric.format(n);
 export const angle = (n: number | null) => (n === null ? "—" : `${number(n)}°`);
-export const utcDate = (value: string) =>
-	new Date(value).toISOString().slice(0, 10);
-export const dateLabel = (value: string) => shortDate.format(new Date(value));
-export const dateTime = (value: string | null) =>
-	value ? `${fullDate.format(new Date(value))} UTC` : "—";
+function dateParts(value: string) {
+	return Object.fromEntries(
+		localDateTime
+			.formatToParts(new Date(value))
+			.map(({ type, value: part }) => [type, part]),
+	);
+}
+
+export function localDay(value: string) {
+	const { year, month, day } = dateParts(value);
+	return `${year}-${month}-${day}`;
+}
+
+export const calendarDateLabel = (day: string) =>
+	day.split("-").reverse().join("/");
+export const dateLabel = (value: string) => calendarDateLabel(localDay(value));
+export function dateTime(value: string | null) {
+	if (!value) return "—";
+	const { day, month, year, hour, minute } = dateParts(value);
+	return `${day}/${month}/${year} ${hour}:${minute}`;
+}
+
+export function inLocalDayRange(timestamp: string, from: string, to: string) {
+	const day = localDay(timestamp);
+	return (!from || day >= from) && (!to || day <= to);
+}
+
+export function dailyActivity(timestamps: string[], length = 14) {
+	const counts = new Map<string, number>();
+	let latest = "";
+	for (const timestamp of timestamps) {
+		const day = localDay(timestamp);
+		counts.set(day, (counts.get(day) ?? 0) + 1);
+		if (day > latest) latest = day;
+	}
+	if (!latest) return [];
+	// Walk calendar labels, not timestamps in the original observation timezone.
+	const calendarAnchor = Date.parse(`${latest}T00:00:00Z`);
+	return Array.from({ length }, (_, index) => {
+		const day = new Date(calendarAnchor - (length - 1 - index) * 86400000)
+			.toISOString()
+			.slice(0, 10);
+		return { day, count: counts.get(day) ?? 0 };
+	});
+}
 export const sessionDuration = (session: Session) =>
 	session.ended_at
 		? Date.parse(session.ended_at) - Date.parse(session.started_at)
 		: null;
-export function elapsed(ms: number | null) {
+
+export function measurementDuration(
+	samples: Pick<MeasurementInput, "timestamp_ms">[],
+) {
+	let latest: number | null = null;
+	for (const sample of samples)
+		latest = Math.max(latest ?? 0, sample.timestamp_ms);
+	return latest;
+}
+
+export function observedROM(samples: MeasurementInput[]) {
+	let minimum: number | null = null;
+	let maximum: number | null = null;
+	for (const { angle_deg: angle, measurement_valid: valid } of samples) {
+		if (!valid || angle === null) continue;
+		minimum = Math.min(minimum ?? angle, angle);
+		maximum = Math.max(maximum ?? angle, angle);
+	}
+	return minimum === null || maximum === null ? null : maximum - minimum;
+}
+export function elapsed(ms: number | null, fractional = false) {
 	if (ms === null) return "—";
-	const seconds = Math.max(0, Math.floor(ms / 1000));
+	const tenths = fractional ? Math.max(0, Math.round(ms / 100)) : 0;
+	const seconds = fractional
+		? Math.floor(tenths / 10)
+		: Math.max(0, Math.floor(ms / 1000));
+	const fraction = tenths % 10;
 	return `${Math.floor(seconds / 60)
 		.toString()
-		.padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
+		.padStart(
+			2,
+			"0",
+		)}:${(seconds % 60).toString().padStart(2, "0")}${fraction ? `,${fraction}` : ""}`;
 }
 
 export const recentFirst = (a: Session, b: Session) =>

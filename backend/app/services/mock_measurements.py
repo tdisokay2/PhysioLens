@@ -49,7 +49,7 @@ def mock_measurements(config: MockConfig) -> Iterator[MeasurementCreate]:
         if config.exercise == "elbow_extension":
             fraction = 1 - fraction
         fraction = max(0.0, min(1.0, fraction + rng.uniform(-0.01, 0.01)))
-        angle = round(25 + config.amplitude_deg * fraction, 2)
+        angle = 25 + config.amplitude_deg * fraction
         min_angle = angle if min_angle is None else min(min_angle, angle)
         max_angle = angle if max_angle is None else max(max_angle, angle)
         repetitions = timestamp_ms // cycle_ms

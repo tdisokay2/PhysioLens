@@ -735,6 +735,9 @@ tbody tr:hover {
 	grid-template-columns: repeat(5, minmax(0, 1fr));
 	border-top: 1px solid var(--border);
 }
+.summary-metrics[data-measurement-duration="true"] {
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+}
 .summary-metrics div {
 	padding: 13px 16px;
 	min-width: 0;
@@ -862,6 +865,11 @@ tbody tr:hover {
 	margin-top: 4px;
 }
 
+.monitor-focus {
+	display: grid;
+	gap: 21px;
+	min-width: 0;
+}
 .monitor-layout {
 	display: grid;
 	grid-template-columns: minmax(0, 2.3fr) minmax(225px, 1fr);
@@ -895,6 +903,19 @@ tbody tr:hover {
 	display: flex;
 	gap: 8px;
 	align-items: center;
+}
+.instrument-head .instrument-actions {
+	flex-wrap: wrap;
+	justify-content: flex-end;
+}
+.instrument .monitor-toggle {
+	min-height: 33px;
+	padding: 5px 9px;
+	color: #edf9f0;
+	border-color: #52756b;
+}
+.instrument .monitor-toggle:hover {
+	background: #22473b;
 }
 .instrument-head p {
 	margin-top: 3px;
@@ -1027,6 +1048,43 @@ tbody tr:hover {
 	border-top: 3px solid #459570;
 }
 
+body:has(.monitor-focus[data-mode="expanded"]) {
+	overflow: hidden;
+}
+.page:has(> .monitor-focus[data-mode="expanded"]) {
+	animation: none;
+}
+body:has(.monitor-focus[data-mode="expanded"]) :is(.rail, .topbar, .skip-link),
+.page:has(> .monitor-focus[data-mode="expanded"]) > :not(.monitor-focus) {
+	visibility: hidden;
+}
+.monitor-focus[data-mode="expanded"] {
+	position: fixed;
+	z-index: 20;
+	inset: 0;
+}
+.monitor-focus:not([data-mode="normal"]) {
+	align-content: start;
+	overflow: auto;
+	padding: clamp(10px, 2vw, 28px);
+	background: #0c251f;
+}
+.monitor-focus:not([data-mode="normal"]) .joint-svg {
+	max-width: min(560px, 60vh);
+}
+.monitor-focus:not([data-mode="normal"]) .angle-chart {
+	height: clamp(160px, 30vh, 360px);
+}
+.monitor-focus:not([data-mode="normal"]) .angle-readout strong {
+	font-size: clamp(40px, 5vw, 82px);
+}
+.monitor-focus:not([data-mode="normal"]) .instrument-pair b {
+	font-size: clamp(21px, 2.2vw, 38px);
+}
+.monitor-focus:not([data-mode="normal"]) .instrument-readouts :is(span, small) {
+	font-size: clamp(11px, 1.1vw, 16px);
+}
+
 @media (max-width: 1150px) {
 	.shell {
 		grid-template-columns: 190px minmax(0, 1fr);
@@ -1094,7 +1152,8 @@ tbody tr:hover {
 	.hero-copy {
 		padding-inline: 17px;
 	}
-	.summary-metrics {
+	.summary-metrics,
+	.summary-metrics[data-measurement-duration="true"] {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 	.summary-metrics div:nth-child(n + 4) {
@@ -1187,6 +1246,17 @@ tbody tr:hover {
 @media (prefers-reduced-motion: no-preference) {
 	.page {
 		animation: page-entry 240ms var(--ease) both;
+	}
+}
+
+@media (max-width: 485px) {
+	.instrument-head {
+		align-items: flex-start;
+		flex-wrap: wrap;
+	}
+	.instrument-head .instrument-actions {
+		justify-content: space-between;
+		flex: 1 0 100%;
 	}
 }
 

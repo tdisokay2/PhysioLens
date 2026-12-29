@@ -19,10 +19,11 @@ import { Button } from "@/components/ui/button";
 import { NumberTicker } from "@/components/ui/number-ticker";
 import {
 	angle,
+	dailyActivity,
 	dateLabel,
 	exerciseLabel,
 	recentFirst,
-	utcDate,
+	vietnamTimeLabel,
 } from "@/lib/domain";
 import {
 	countsQuery,
@@ -42,17 +43,7 @@ export function Overview() {
 	const completed = (sessions.data ?? [])
 		.filter((session) => session.status === "completed")
 		.sort(recentFirst);
-	const last = completed[0]?.started_at;
-	const days = new Map<string, number>();
-	if (last) {
-		const latest = Date.parse(`${utcDate(last)}T00:00:00Z`);
-		for (let offset = 13; offset >= 0; offset--)
-			days.set(utcDate(new Date(latest - offset * 86400000).toISOString()), 0);
-		for (const session of completed) {
-			const day = utcDate(session.started_at);
-			if (days.has(day)) days.set(day, (days.get(day) ?? 0) + 1);
-		}
-	}
+	const days = dailyActivity(completed.map((session) => session.started_at));
 	const patientById = new Map(
 		patients.data?.map((patient) => [patient.id, patient]),
 	);
@@ -152,15 +143,15 @@ export function Overview() {
 							<div className="panel-head">
 								<div>
 									<h2>Hoạt động tập</h2>
-									<p>14 ngày tính đến phiên ghi gần nhất · UTC</p>
+									<p>
+										14 ngày tính đến phiên ghi gần nhất · {vietnamTimeLabel}
+									</p>
 								</div>
 								<span className="chart-key">
 									<i /> Phiên hoàn tất
 								</span>
 							</div>
-							<ActivityChart
-								days={[...days].map(([day, count]) => ({ day, count }))}
-							/>
+							<ActivityChart days={days} />
 						</section>
 						<section className="panel recent-panel">
 							<div className="panel-head">

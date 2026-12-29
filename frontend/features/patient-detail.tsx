@@ -24,7 +24,7 @@ import {
 	sideLabel,
 	sourceLabel,
 	statusLabel,
-	utcDate,
+	inLocalDayRange,
 } from "@/lib/domain";
 import { exercisesQuery, patientQuery, sessionsQuery } from "@/lib/queries";
 import { DateFilters, SessionsTable } from "./session-history";
@@ -50,10 +50,9 @@ export function PatientDetail({ id }: { id: number }) {
 	const chosenSide =
 		side || latest?.side || patient.data?.affected_side || "right";
 	const chosenSource = source || latest?.measurement_source || "mock";
-	const inDates = history.filter((session) => {
-		const day = utcDate(session.started_at);
-		return (!from || day >= from) && (!to || day <= to);
-	});
+	const inDates = history.filter((session) =>
+		inLocalDayRange(session.started_at, from, to),
+	);
 	const progress = inDates
 		.filter(
 			(session) =>

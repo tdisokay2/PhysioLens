@@ -24,7 +24,6 @@ import {
 	statusLabel,
 } from "@/lib/domain";
 import { Button } from "./ui/button";
-import { NumberTicker } from "./ui/number-ticker";
 
 export function Page({ children }: { children: ReactNode }) {
 	return <div className="page">{children}</div>;
@@ -154,30 +153,24 @@ export function SourceBadge({ source }: { source: Source }) {
 
 export function SummaryMetrics({
 	session,
-	animated,
+	measurementMs,
 }: {
 	session: Session;
-	animated?: boolean;
+	measurementMs?: number | null;
 }) {
 	const measured = session.status === "completed";
-	const display = (value: number | null, unit = "") =>
-		value === null ? (
-			"—"
-		) : (
-			<>
-				{animated ? <NumberTicker value={value} /> : number(value)}
-				{unit}
-			</>
-		);
 	return (
-		<dl className="summary-metrics">
+		<dl
+			className="summary-metrics"
+			data-measurement-duration={measurementMs !== undefined}
+		>
 			<div>
-				<dt>Tầm vận động · ROM</dt>
-				<dd>{display(session.rom_deg, "°")}</dd>
+				<dt>ROM đã lưu</dt>
+				<dd>{angle(session.rom_deg)}</dd>
 			</div>
 			<div>
 				<dt>Số lần lặp</dt>
-				<dd>{display(measured ? session.repetitions : null)}</dd>
+				<dd>{number(measured ? session.repetitions : null)}</dd>
 			</div>
 			<div>
 				<dt>Góc nhỏ nhất</dt>
@@ -188,9 +181,15 @@ export function SummaryMetrics({
 				<dd>{angle(session.max_angle_deg)}</dd>
 			</div>
 			<div>
-				<dt>Thời lượng</dt>
-				<dd>{elapsed(sessionDuration(session))}</dd>
+				<dt>Thời lượng phiên</dt>
+				<dd>{elapsed(sessionDuration(session), true)}</dd>
 			</div>
+			{measurementMs !== undefined && (
+				<div>
+					<dt>Thời lượng đo</dt>
+					<dd>{elapsed(measurementMs, true)}</dd>
+				</div>
+			)}
 		</dl>
 	);
 }

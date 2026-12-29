@@ -15,6 +15,7 @@ import {
 } from "recharts";
 import {
 	angle,
+	calendarDateLabel,
 	dateLabel,
 	type Measurement,
 	number,
@@ -42,7 +43,7 @@ export function ActivityChart({
 	return (
 		<section
 			className="chart activity-chart"
-			aria-label="Biểu đồ số phiên hoàn tất theo ngày UTC"
+			aria-label="Biểu đồ số phiên hoàn tất theo ngày ở Việt Nam"
 		>
 			<ResponsiveContainer minWidth={0} minHeight={1}>
 				<BarChart
@@ -53,7 +54,7 @@ export function ActivityChart({
 					<CartesianGrid vertical={false} stroke={grid} strokeDasharray="4 4" />
 					<XAxis
 						dataKey="day"
-						tickFormatter={dateLabel}
+						tickFormatter={calendarDateLabel}
 						tick={axis}
 						tickLine={false}
 						axisLine={false}
@@ -68,7 +69,7 @@ export function ActivityChart({
 					/>
 					<Tooltip
 						contentStyle={tooltip}
-						labelFormatter={(label) => dateLabel(String(label))}
+						labelFormatter={(label) => calendarDateLabel(String(label))}
 						cursor={{ fill: "#edf4e9" }}
 						formatter={(value) => [number(Number(value)), "Phiên hoàn tất"]}
 					/>
