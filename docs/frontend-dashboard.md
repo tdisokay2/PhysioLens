@@ -1,4 +1,4 @@
-# Dashboard PhysioLens giai đoạn 4
+# Dashboard PhysioLens
 
 - Next.js App Router giữ phần vỏ và route ở phía máy chủ. Các phần tương tác trong `frontend/features` lấy dữ liệu qua client có kiểu dữ liệu dùng chung trong `frontend/lib`. TanStack Query quản lý truy vấn và làm mới tổng quan, phiên và phép đo sau khi ghi.
 - Tailwind CSS và các token trong `frontend/app/globals.css` định nghĩa nền, chữ, biên, trạng thái, biểu đồ và chuyển động. Deep Forest `#123933`, Clinical Teal `#247E63`, Motion Lime `#C9F862` và Sterile White `#F5F7F5` tạo hệ màu. Be Vietnam Pro và Geist Mono được đóng gói cục bộ với ứng dụng.
@@ -11,6 +11,13 @@ Yêu cầu ảnh gốc dùng công cụ ImageGen tích hợp.
 ```text
 Create one wide editorial photographic bitmap for the right half of a premium Vietnamese rehabilitation tracking dashboard hero. Photorealistic studio close-up of a single adult Southeast Asian person's bent arm from shoulder to fingertips, wearing an unbranded muted forest-green sports T-shirt, no face or identifiable personal details. Person at right, fist and forearm angled up toward the middle, naturally shaped elbow anchored at lower right. Deep forest green monochrome surroundings (#123933), soft muted teal grazing light with realistic warm skin, subtle film grain. Faint lime instrumentation rings and three tiny landmark dots as an elegant editorial overlay around the elbow, no labels. Keep left 40% a smooth very dark green negative-space blend for overlaid web text. Restrained product photography, sharp interesting framing, horizontal layout. No text, no numerals, no logo, no watermark, no UI boxes.
 ```
+
+## Xem trước camera giai đoạn 5A
+
+- `Live` giữ lựa chọn nguồn đo và khóa lựa chọn khi phiên mô phỏng đang khởi tạo, ghi, hoàn tất hoặc chờ xử lý. Màn hình dùng chung bố cục monitor, chế độ mở rộng và thành phần điều khiển. Camera có khung căn tay và lớp phủ dành cho landmark.
+- `useCamera` quản lý danh sách thiết bị và vòng đời `MediaStream`. Quyền chỉ được yêu cầu từ thao tác bật hoặc đổi thiết bị khi đang kết nối. Hook làm mới danh sách sau khi cấp quyền và khi nhận `devicechange`. Thiết bị đã chọn được yêu cầu bằng ID chính xác.
+- Khi đổi nguồn, đổi thiết bị, tắt camera hoặc rời trang, hook vô hiệu hóa yêu cầu trước đó và dừng các track. Nếu trình duyệt cấp quyền cho yêu cầu cũ sau đó, hook dừng ngay các track trả về. Sự kiện `ended` chuyển trạng thái sang gián đoạn. `pagehide` giải phóng camera khi rời tài liệu.
+- `CameraWorkspace` gắn stream vào `HTMLVideoElement.srcObject` và xóa liên kết khi stream đổi hoặc màn hình bị tháo. Luồng xem trước chỉ tồn tại trong trình duyệt. Hook camera và workspace không gọi API phiên hoặc phép đo.
 
 ## Ghi phiên mô phỏng
 

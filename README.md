@@ -136,7 +136,7 @@ Khi nhập phiên giả lập trong quá khứ, gửi `started_at` khi tạo phi
 
 SQLite lưu hồ sơ, danh mục động tác khuỷu tay, phiên tập và phép đo. Hồ sơ luôn giả lập. Nguồn `mock` hoặc `camera` của phiên xác định cờ giả lập cho phiên và phép đo. Xem quan hệ, công thức ROM và cách ánh xạ sự kiện AI trong [thiết kế cơ sở dữ liệu](docs/database-schema.md) và [hợp đồng đo lường](docs/ai-measurement-contract.md).
 
-Camera, AI Engine, xuất CSV và xác thực thuộc phạm vi các giai đoạn sau.
+Tích hợp AI Engine, xuất CSV và xác thực thuộc phạm vi các giai đoạn sau.
 
 ## Dữ liệu giả lập và mock giai đoạn 3
 
@@ -179,11 +179,11 @@ Mở `http://localhost:3000`. Từ **Tổng quan**, mở **Hồ sơ bệnh nhân
 | `/` | Số liệu tổng quan và các phiên gần đây |
 | `/patients` | Tìm, lọc, sắp xếp và tạo hồ sơ |
 | `/patients/[id]` | Tiến trình theo động tác, bên đo và nguồn đo |
-| `/sessions/new` | Thiết lập và theo dõi phiên mô phỏng |
+| `/sessions/new` | Phiên mô phỏng và xem trước camera trực tiếp |
 | `/sessions` | Lịch sử phiên với bộ lọc theo ngày Việt Nam |
 | `/sessions/[id]` | Tổng kết đã lưu và dòng thời gian mẫu |
 
-Nếu rời màn hình hoặc mất kết nối, mở phiên đang diễn ra từ lịch sử để kiểm tra trạng thái trên máy chủ rồi hoàn tất phần đã lưu. Phiên camera đã có trong SQLite có thể được xem trong lịch sử. Màn hình đo mới chỉ phát dữ liệu mô phỏng. Bộ lọc lịch sử chạy trên dữ liệu phiên đã tải, phù hợp quy mô demo. Các bảng phân trang 10 dòng.
+Nếu rời màn hình hoặc mất kết nối, mở phiên đang diễn ra từ lịch sử để kiểm tra trạng thái trên máy chủ rồi hoàn tất phần đã lưu. Phiên camera đã có trong SQLite có thể được xem trong lịch sử. Bộ lọc lịch sử chạy trên dữ liệu phiên đã tải, phù hợp quy mô demo. Các bảng phân trang 10 dòng.
 
 Chọn **Mở rộng màn hình** để trình chiếu. Trình duyệt dùng chế độ toàn màn hình nếu hỗ trợ, hoặc mở rộng trong cửa sổ. Bấm Escape hoặc **Thoát mở rộng** để quay về bố cục thường. Phiên và luồng mẫu giữ nguyên khi đổi chế độ.
 
@@ -206,6 +206,16 @@ Invoke-RestMethod 'http://localhost:3001/api/v1/dashboard/counts'
 Mở `http://localhost:3001`. Dừng bằng `docker compose -p physiolens-demo stop` trong cửa sổ đó. Nếu cần một lô trình diễn mới, dùng tên dự án chưa từng chạy và các cổng còn trống.
 
 Xem [thiết kế và luồng dữ liệu dashboard](docs/frontend-dashboard.md).
+
+## Xem trước camera giai đoạn 5A
+
+Chạy local hoặc Docker Compose như trên và mở `http://localhost:3000/sessions/new`. Tại **Nguồn đo**, chọn **Camera trực tiếp**. Chọn thiết bị hoặc giữ **Camera mặc định**, bấm **Bật camera** và cấp quyền khi trình duyệt hỏi. Danh sách và tên camera có thể đầy đủ hơn sau khi cấp quyền. Việc chọn thiết bị khi đang xem sẽ tắt luồng cũ và mở camera vừa chọn.
+
+Camera cần ngữ cảnh an toàn. Dùng `localhost` khi chạy trên cùng máy hoặc HTTPS khi truy cập từ thiết bị khác. Nếu từ chối quyền, bật lại quyền camera của trang trong trình duyệt rồi bấm **Thử lại camera**. Nếu camera bận hoặc bị ngắt, đóng ứng dụng đang sử dụng thiết bị, kết nối lại hoặc chọn camera khác rồi thử lại.
+
+**Tắt camera**, đổi về **Mô phỏng** hoặc rời trang sẽ giải phóng luồng. Trang chỉ yêu cầu video, không yêu cầu micrô, ghi hình, lưu khung hình hay gửi video đi. Chế độ camera chỉ xem trước. Góc, ROM, số lần lặp và độ tin cậy hiện `—` cho đến khi tích hợp AI. Xem camera không tạo phiên hay phép đo. Trong phiên mô phỏng, hoàn tất hoặc xử lý khôi phục rồi về thiết lập phiên để đổi nguồn.
+
+Để kiểm tra với webcam thật, bật camera và xác nhận hình ảnh chuyển động, đổi camera nếu có thiết bị thứ hai, rồi tắt hoặc rời trang để kiểm tra chỉ báo camera của trình duyệt. Bộ kiểm thử Playwright dùng video giả lập của Chromium và mô phỏng lỗi thiết bị. Xem [vòng đời camera](docs/frontend-dashboard.md) và [bàn giao Phase 5B](docs/ai-measurement-contract.md).
 
 ## Kiểm tra
 
