@@ -79,7 +79,10 @@ test("seeded dashboard, patient charts, progressive session and persisted histor
 	await page.getByRole("link", { name: "Bắt đầu phiên đo" }).click();
 	await expect(page.getByLabel("Chọn bệnh nhân")).not.toHaveValue("");
 	await page.getByLabel("Chọn động tác").selectOption({ index: 1 });
+	const source = page.getByLabel("Nguồn đo");
+	await expect(source).toHaveValue("mock");
 	await page.getByRole("button", { name: "Bắt đầu đo" }).dblclick();
+	await expect(source).toBeDisabled();
 	await expect(page.getByTestId("saved-count")).toHaveText(
 		/^([2-9]|[1-9][0-9]+)$/,
 	);
@@ -140,6 +143,8 @@ test("seeded dashboard, patient charts, progressive session and persisted histor
 	if (!detailPath) throw new Error("Missing session link");
 	const saved = await (await page.request.get(`/api/v1${detailPath}`)).json();
 	expect(saved.status).toBe("completed");
+	expect(saved.measurement_source).toBe("mock");
+	expect(saved.is_synthetic).toBe(true);
 	const persistedSamples = await (
 		await page.request.get(`/api/v1${detailPath}/measurements`)
 	).json();
