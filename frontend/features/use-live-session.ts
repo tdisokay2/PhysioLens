@@ -79,7 +79,7 @@ export function useLiveSession(recover?: number) {
 		}
 	}
 
-	async function start(input: SessionInput) {
+	async function start(input: SessionInput & { measurement_source: "mock" }) {
 		if (locked.current || phase !== "idle") return;
 		locked.current = true;
 		setPhase("starting");

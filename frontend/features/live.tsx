@@ -40,6 +40,7 @@ import {
 	sideLabel,
 } from "@/lib/domain";
 import { exercisesQuery, patientsQuery } from "@/lib/queries";
+import { CameraWorkspace } from "./camera-workspace";
 import { useLiveSession } from "./use-live-session";
 import { useMonitorView } from "./use-monitor-view";
 
@@ -83,6 +84,7 @@ export function Live({
 	const exercises = useQuery(exercisesQuery());
 	const live = useLiveSession(recover);
 	const { monitor, toggle, mode, changeMode } = useMonitorView();
+	const [source, setSource] = useState<"mock" | "camera">("mock");
 	const [patient, setPatient] = useState(patientId ? String(patientId) : "");
 	const [exercise, setExercise] = useState("");
 	const [side, setSide] = useState<Side>();
@@ -107,14 +109,27 @@ export function Live({
 	const measurementMs = measurementDuration(live.samples);
 	const expanded = mode !== "normal";
 	const ViewIcon = expanded ? Minimize : Maximize;
+	const sourceLocked = live.phase !== "idle";
+	const screenToggle = (
+		<Button
+			ref={toggle}
+			variant="ghost"
+			className="monitor-toggle"
+			aria-pressed={expanded}
+			onClick={() => void changeMode()}
+		>
+			<ViewIcon size={16} />{" "}
+			{expanded ? "Thoát mở rộng" : "Mở rộng màn hình"}
+		</Button>
+	);
 
 	return (
 		<Page>
 			<Heading
 				title="Phiên đo mới"
-				description="Quan sát góc khuỷu tay và trạng thái theo dõi theo thời gian."
+				description="Chạy phiên đo mô phỏng hoặc xem hình ảnh trực tiếp từ camera."
 			/>
-			{setupError && !advanced && (
+			{source === "mock" && setupError && !advanced && (
 				<ErrorPanel
 					error={setupError}
 					retry={() => {
@@ -124,7 +139,26 @@ export function Live({
 				/>
 			)}
 			<div ref={monitor} className="monitor-focus" data-mode={mode}>
-				{!advanced && (patients.isPending || exercises.isPending) ? (
+				<div className="panel source-control">
+					<Filter
+						name="Nguồn đo"
+						value={source}
+						disabled={sourceLocked}
+						onChange={(event) => {
+							if (!sourceLocked)
+								setSource(event.target.value === "camera" ? "camera" : "mock");
+						}}
+					>
+						<option value="mock">Mô phỏng</option>
+						<option value="camera">Camera trực tiếp</option>
+					</Filter>
+					{sourceLocked && (
+						<p className="muted">Về thiết lập phiên để đổi nguồn đo.</p>
+					)}
+				</div>
+				{source === "camera" ? (
+					<CameraWorkspace screenToggle={screenToggle} />
+				) : !advanced && (patients.isPending || exercises.isPending) ? (
 					<Loading />
 				) : (
 					<div className="monitor-layout">
@@ -143,16 +177,7 @@ export function Live({
 									<span className="instrument-source">
 										<FlaskConical size={14} /> Mô phỏng
 									</span>
-									<Button
-										ref={toggle}
-										variant="ghost"
-										className="monitor-toggle"
-										aria-pressed={expanded}
-										onClick={() => void changeMode()}
-									>
-										<ViewIcon size={16} />{" "}
-										{expanded ? "Thoát mở rộng" : "Mở rộng màn hình"}
-									</Button>
+									{screenToggle}
 								</div>
 							</div>
 							<div className="instrument-body">
