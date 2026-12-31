@@ -2,6 +2,8 @@
 
 Prototype hỗ trợ theo dõi tầm vận động khớp bằng camera – Vinmec Hackathon K5.
 
+Mã nhóm: `K5_OCP12_E08` · Đề tài: `E08` – Đo góc khớp qua camera
+
 PhysioLens là prototype nghiên cứu. Phạm vi sử dụng loại trừ chẩn đoán, kê bài tập và ra quyết định lâm sàng.
 
 ## MVP
@@ -11,11 +13,19 @@ PhysioLens là prototype nghiên cứu. Phạm vi sử dụng loại trừ chẩ
 - Demo bằng webcam; dữ liệu bệnh nhân và lịch sử là giả lập.
 
 ## Nhóm
-| Thành viên | Vai trò |
-|---|---|
-| Huy | AI Engineer: pose, góc, ROM, lọc nhiễu, đếm lần, evaluation |
-| Dương | Full-stack: frontend, backend, API, database, synthetic data |
-| Việt | Product, UI/UX và QA: luồng sử dụng, thiết kế, test, pitching |
+| Thành viên | Tư cách | Vai trò | Phụ trách |
+|---|---|---|---|
+| Nguyễn Triều Dương | Thành viên chính | Full-stack Engineer & Product | Kiến trúc ứng dụng, quản lý dự án và phạm vi MVP, yêu cầu sản phẩm và UI/UX, frontend, backend, API, SQLite và dữ liệu giả lập, tích hợp AI, kiểm thử tích hợp, QA hệ thống và Playwright E2E, triển khai, tài liệu, slide, pitching và chuẩn bị demo |
+| Trịnh Gia Huy | Thành viên chính | AI Engineer | Thị giác máy tính, pose và landmark, đo góc khuỷu tay theo thời gian thực, ROM và đếm lần lặp, độ tin cậy, làm mượt và xử lý mất tracking, triển khai module AI và giao diện tích hợp, unit test và đánh giá hiệu năng, hỗ trợ tích hợp và xác nhận demo |
+| Nguyễn Quốc Việt | Thành viên phụ | Product / UI/UX / QA Support | Hỗ trợ rà soát sản phẩm và luồng sử dụng, góp ý UI/UX, hỗ trợ kiểm thử thủ công và QA khi cần, hỗ trợ chuẩn bị slide, phần trình bày và demo |
+
+Dương và Huy chịu trách nhiệm chính cho MVP và các mốc bàn giao. Việt hỗ trợ theo nhu cầu, với trách nhiệm nghiệm thu và bàn giao vẫn thuộc về Dương và Huy theo phân công.
+
+## Tài liệu khảo sát và nguồn dữ liệu
+
+Nhóm đã nhận tài liệu khảo sát và tài liệu nghiệp vụ từ ban tổ chức. Tài liệu cung cấp bối cảnh quy trình thực tế, ranh giới hệ thống, yêu cầu bảo mật, quy tắc nghiệp vụ và các tình huống giả lập để tham khảo. Việc nhận tài liệu không cấp quyền truy cập số liệu đo của bệnh nhân thật.
+
+[Hồ sơ demo và phép đo mô phỏng](datasets/README.md) là dữ liệu giả lập. Số đo do AI tính từ khung hình webcam là nguồn `camera`. Chế độ camera hiện chỉ xem trước ở giai đoạn 5A.
 
 ## Cấu trúc
 
@@ -239,12 +249,22 @@ Từ `backend/`, dùng môi trường đã cài `requirements-dev.txt`. Pytest t
 .\.venv\Scripts\python.exe -m ruff check .
 ```
 
-## Tiến độ
-- 28/12: repository, schema, dữ liệu giả lập và thiết kế MVP.
-- 30/12: baseline chạy độc lập.
-- 02/01: MVP tích hợp.
-- 03/01: khóa tính năng, kiểm thử và video dự phòng.
-- 04–05/01: hackathon.
+## Tiến độ và mốc MVP
+
+Repository đã có API và SQLite, dữ liệu giả lập, luồng ghi phiên mô phỏng, dashboard, lịch sử và xem trước webcam (giai đoạn 5A). API chấp nhận dữ liệu phiên có nguồn camera, còn giao diện camera hiện chỉ phát video xem trước. Adapter chạy thật, xử lý khung hình, ghi phiên từ webcam và xuất CSV vẫn đang chờ triển khai.
+
+| Mốc mục tiêu | Dương | Huy |
+|---|---|---|
+| 31/12–01/01 | Chốt yêu cầu, UX và tiêu chí QA hệ thống. Cùng Huy chốt giao diện adapter và chuẩn bị luồng ghi phiên camera. | Hoàn thiện baseline khuỷu tay và unit test. Bàn giao runtime, định dạng khung hình, quy ước góc, landmark, trạng thái tracking và mẫu đối chiếu. |
+| 02/01 · MVP tích hợp | Nối adapter với preview và API, hiển thị góc/ROM/lần lặp và trạng thái tracking, ghi và mở lại phiên camera, xuất CSV. Kiểm thử tích hợp và Playwright E2E. | Hỗ trợ tích hợp, kiểm tra tính đúng của góc/ROM/lần lặp và hành vi khi mất tracking. Đo hiệu năng và ghi lại giới hạn thử nghiệm. |
+| 03/01 · Khóa tính năng | Chốt nghiệm thu hệ thống, đóng gói bản demo, chuẩn bị slide, pitching, video dự phòng và diễn tập. | Xác nhận kết quả AI trong bản demo, rà soát chỉ số và hỗ trợ sửa lỗi. |
+| 04–05/01 · Hackathon | Vận hành demo, pitching và Q&A sản phẩm. | Kiểm tra lần cuối với webcam và hỗ trợ Q&A kỹ thuật. |
+
+Dương và Huy thống nhất hợp đồng trước khi nối runtime vào camera. Dương cần adapter và dữ liệu đối chiếu của Huy để tích hợp và kiểm thử. Huy cần bản tích hợp để xác nhận hành vi thuật toán và hiệu năng với webcam trong luồng thực.
+
+Dương nghiệm thu luồng bật/tắt webcam, đo, hoàn tất, lịch sử và CSV, gồm mất quyền, gián đoạn và phân biệt nguồn đo. Huy nghiệm thu góc, ROM, số lần lặp, khung hình lỗi và hiệu năng theo mục tiêu thử nghiệm nội bộ. Dữ liệu mock giữ nguồn `mock` và `is_synthetic=true`; phép đo từ webcam dùng nguồn `camera` và `is_synthetic=false` trên hồ sơ demo giả lập. Kết quả thử nghiệm không xác lập độ chính xác lâm sàng.
+
+Khi diễn tập, Dương chạy luồng webcam sau khi tích hợp đã được nghiệm thu và chuẩn bị video dự phòng đã ghi cho luồng đó. Nếu luồng AI chưa sẵn sàng, trình bày camera xem trước và luồng mô phỏng với nhãn nguồn tương ứng. Huy xác nhận phần trình bày về thuật toán và giới hạn kết quả. Xem [kế hoạch MVP và kịch bản demo](docs/PhysioLens_E08_MVP.odt) và [hợp đồng tích hợp](docs/ai-measurement-contract.md).
 
 ## Quy ước
 - Làm việc qua nhánh feature và pull request vào main.

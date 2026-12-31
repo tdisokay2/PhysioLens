@@ -1,6 +1,6 @@
 # Hợp đồng đo lường với AI Engine
 
-**Bản dự thảo để trao đổi với Huy.** Giai đoạn 1 ghi lại cấu trúc sự kiện cho adapter trong giai đoạn tích hợp.
+**Bản dự thảo cho Trịnh Gia Huy và Nguyễn Triều Dương.** Giai đoạn 1 ghi lại cấu trúc sự kiện cho adapter trong giai đoạn tích hợp.
 
 ```json
 {
@@ -43,9 +43,11 @@ Khi tích hợp nguồn của Huy, adapter thay iterator mock bằng các phép 
 
 `frontend/lib/pose-adapter.ts` là kiểu dữ liệu dự thảo phía giao diện. `initialize` nhận mã động tác và bên đo. `processFrame` nhận khung hình theo kiểu do adapter chọn và mốc thời gian. Kết quả gồm trạng thái theo dõi, góc hoặc lý do mất theo dõi, landmark với độ tin cậy nếu có và số lần lặp nếu có. `dispose` giải phóng tài nguyên của engine. Phase 5A chỉ phát video tại trình duyệt. Chưa có adapter thực thi, vòng lặp xử lý khung hình hoặc ghi dữ liệu camera.
 
-Trước khi nối vào luồng thực, Huy cần bàn giao và thống nhất:
+Huy chủ trì bàn giao thuật toán và thống nhất ba mục đầu với Dương. Dương chủ trì tích hợp và nghiệm thu luồng phiên ở mục cuối.
 
 1. Cách khởi tạo engine, định dạng khung hình, yêu cầu runtime và cơ chế hủy xử lý, đặc biệt khi đổi camera hoặc rời trang. Thống nhất nguồn đồng hồ đơn điệu, mốc bắt đầu phiên và chiến lược bỏ khung khi engine xử lý chậm.
 2. Quy ước góc và bên đo cho từng động tác, hệ tọa độ landmark và cách ánh xạ lên video, ý nghĩa độ tin cậy, các trạng thái theo dõi và mã lý do mất theo dõi.
 3. Cách giữ hoặc đặt lại bộ đếm khi mất theo dõi, tính ROM từ mẫu hợp lệ, và dữ liệu kiểm thử để đối chiếu kết quả. Chốt cách chuyển đầu ra engine sang schema API, vốn yêu cầu số lần lặp tích lũy trên mỗi mẫu.
 4. Điều kiện tạo phiên camera sau khi engine sẵn sàng, cách xử lý lỗi giữa phiên và tiêu chí hoàn tất dựa trên dữ liệu đo thật. Xác thực API với `measurement_source=camera`, `is_synthetic=false`, độc lập với provenance của hồ sơ bệnh nhân.
+
+Huy kiểm tra góc, ROM, số lần lặp và khung hình lỗi bằng unit test có nhãn, đồng thời báo cáo độ trễ, FPS và tỷ lệ khung hợp lệ với điều kiện thử nghiệm. Dương kiểm thử ánh xạ thời gian, nhãn nguồn, hoàn tất phiên, lịch sử và xử lý lỗi bằng kiểm thử tích hợp và Playwright. Bản tích hợp là đầu vào để Huy xác nhận thuật toán và hiệu năng trên luồng webcam dùng trong demo.
