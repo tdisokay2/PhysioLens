@@ -1,11 +1,14 @@
 # PhysioLens
 
-PhysioLens là prototype của Vinmec Hackathon K5, nhóm `K5_OCP12_E08`, đề tài `E08`.
+PhysioLens là prototype của Vinmec Hackathon K5, nhóm `K5_OCP12_E08`, đề tài E08 – Đo góc khớp qua camera.
 
 ## Phân công
 
-- **Nguyễn Triều Dương — Full-stack Engineer & Product** phụ trách phạm vi MVP, yêu cầu, UI/UX, frontend, backend, API, SQLite, tích hợp AI, QA hệ thống, kiểm thử tích hợp và Playwright E2E, triển khai, tài liệu và trình diễn.
-- **Trịnh Gia Huy — AI Engineer** phụ trách pose, landmark, góc khuỷu tay theo thời gian thực, ROM, đếm lần lặp, độ tin cậy, làm mượt, xử lý khung hình lỗi, unit test và đánh giá hiệu năng AI. Huy hỗ trợ tích hợp và xác nhận demo.
+- **Nguyễn Triều Dương — Thành viên chính, Full-stack Engineer & Product** phụ trách kiến trúc ứng dụng, quản lý dự án và phạm vi MVP, yêu cầu, UI/UX, frontend, backend, API, SQLite, tích hợp AI, QA hệ thống, kiểm thử tích hợp và Playwright E2E, triển khai, tài liệu, slide và demo.
+- **Trịnh Gia Huy — Thành viên chính, AI Engineer** phụ trách thị giác máy tính, pose, landmark, góc khuỷu tay theo thời gian thực, ROM, đếm lần lặp, độ tin cậy, làm mượt, xử lý khung hình lỗi và mất tracking, unit test, đánh giá hiệu năng AI và giao diện tích hợp. Huy hỗ trợ tích hợp và xác nhận demo.
+- **Nguyễn Quốc Việt — Thành viên phụ, Product / UI/UX / QA Support** hỗ trợ rà soát sản phẩm và luồng sử dụng, góp ý UI/UX, kiểm thử thủ công và QA khi cần, chuẩn bị slide, phần trình bày và demo.
+
+Dương và Huy chịu trách nhiệm chính cho MVP. Mọi công việc trên đường găng và đầu ra bắt buộc đều có Dương hoặc Huy phụ trách.
 
 Xem [tiến độ và mốc bàn giao](README.md#tiến-độ-và-mốc-mvp) và [hợp đồng đo lường](docs/ai-measurement-contract.md).
 

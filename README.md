@@ -2,7 +2,7 @@
 
 Prototype hỗ trợ theo dõi tầm vận động khớp bằng camera – Vinmec Hackathon K5.
 
-Mã nhóm: `K5_OCP12_E08` · Đề tài: `E08`
+Mã nhóm: `K5_OCP12_E08` · Đề tài: `E08` – Đo góc khớp qua camera
 
 PhysioLens là prototype nghiên cứu. Phạm vi sử dụng loại trừ chẩn đoán, kê bài tập và ra quyết định lâm sàng.
 
@@ -13,10 +13,19 @@ PhysioLens là prototype nghiên cứu. Phạm vi sử dụng loại trừ chẩ
 - Demo bằng webcam; dữ liệu bệnh nhân và lịch sử là giả lập.
 
 ## Nhóm
-| Thành viên | Vai trò | Phụ trách |
-|---|---|---|
-| Nguyễn Triều Dương | Full-stack Engineer & Product | Quản lý dự án và phạm vi MVP, yêu cầu sản phẩm và UI/UX, frontend, backend, API, SQLite và dữ liệu giả lập, tích hợp AI, QA hệ thống và Playwright E2E, triển khai, tài liệu, slide, pitching và chuẩn bị demo |
-| Trịnh Gia Huy | AI Engineer | Pose và landmark, đo góc khuỷu tay theo thời gian thực, ROM và đếm lần lặp, độ tin cậy, làm mượt và xử lý khung hình lỗi, triển khai module AI, unit test và đánh giá hiệu năng, hỗ trợ tích hợp và xác nhận demo |
+| Thành viên | Tư cách | Vai trò | Phụ trách |
+|---|---|---|---|
+| Nguyễn Triều Dương | Thành viên chính | Full-stack Engineer & Product | Kiến trúc ứng dụng, quản lý dự án và phạm vi MVP, yêu cầu sản phẩm và UI/UX, frontend, backend, API, SQLite và dữ liệu giả lập, tích hợp AI, kiểm thử tích hợp, QA hệ thống và Playwright E2E, triển khai, tài liệu, slide, pitching và chuẩn bị demo |
+| Trịnh Gia Huy | Thành viên chính | AI Engineer | Thị giác máy tính, pose và landmark, đo góc khuỷu tay theo thời gian thực, ROM và đếm lần lặp, độ tin cậy, làm mượt và xử lý mất tracking, triển khai module AI và giao diện tích hợp, unit test và đánh giá hiệu năng, hỗ trợ tích hợp và xác nhận demo |
+| Nguyễn Quốc Việt | Thành viên phụ | Product / UI/UX / QA Support | Hỗ trợ rà soát sản phẩm và luồng sử dụng, góp ý UI/UX, hỗ trợ kiểm thử thủ công và QA khi cần, hỗ trợ chuẩn bị slide, phần trình bày và demo |
+
+Dương và Huy chịu trách nhiệm chính cho MVP và các mốc bàn giao. Việt hỗ trợ theo nhu cầu, với trách nhiệm nghiệm thu và bàn giao vẫn thuộc về Dương và Huy theo phân công.
+
+## Tài liệu khảo sát và nguồn dữ liệu
+
+Nhóm đã nhận tài liệu khảo sát và tài liệu nghiệp vụ từ ban tổ chức. Tài liệu cung cấp bối cảnh quy trình thực tế, ranh giới hệ thống, yêu cầu bảo mật, quy tắc nghiệp vụ và các tình huống giả lập để tham khảo. Việc nhận tài liệu không cấp quyền truy cập số liệu đo của bệnh nhân thật.
+
+[Hồ sơ demo và phép đo mô phỏng](datasets/README.md) là dữ liệu giả lập. Số đo do AI tính từ khung hình webcam là nguồn `camera`. Chế độ camera hiện chỉ xem trước ở giai đoạn 5A.
 
 ## Cấu trúc
 
