@@ -1,4 +1,4 @@
-# PhysioLens (E08)
+ # PhysioLens (E08)
 
 Prototype hỗ trợ theo dõi tầm vận động khớp bằng camera – Vinmec Hackathon K5.
 
@@ -57,7 +57,7 @@ py -3.13 -m venv .venv
 
 Kiểm tra API tại `http://localhost:8000/docs` hoặc chạy `curl.exe -fsS http://localhost:8000/health`. Kết quả mong đợi là HTTP 200 và `{"status":"ok"}`.
 
-Backend tạo các bảng SQLite còn thiếu và tự nâng cấp SQLite phiên bản 0 lên 1 khi khởi động. Nâng cấp bổ sung cột đánh giá, tính lại bản tổng kết từ mẫu đã lưu và giữ các bản ghi hiện có. Dùng cùng tệp SQLite hoặc volume qua các lần khởi động.
+Backend tạo các bảng SQLite còn thiếu và nâng SQLite v0 hoặc v1 lên v2 khi khởi động. V2 bổ sung đơn bài tập và liên kết phiên với đơn, giữ lại các bản ghi hiện có. Hãy sao lưu SQLite trước khi đổi phiên bản. Xem [thiết kế và phục hồi cơ sở dữ liệu](docs/database-schema.md#nâng-cấp-sqlite-ở-phase-6).
 
 `PHYSIOLENS_SQLITE_PATH` trong `.env` mặc định trỏ đến `backend/data/physiolens.sqlite3`. Đường dẫn tương đối tính từ `backend/`. Biến môi trường của tiến trình được ưu tiên. SQLite bật khóa ngoại trên từng kết nối và mỗi yêu cầu API dùng một SQLAlchemy session.
 
@@ -98,6 +98,7 @@ scripts/deploy.sh status   # kiểm tra API, tunnel và website
 - Website hỏi tên `physiolens` và mật khẩu chung (`PHYSIOLENS_SITE_PASSWORD`). API chỉ nhận yêu cầu có khóa `PHYSIOLENS_API_KEY`, do `frontend/proxy.ts` gắn ở phía server. Script tạo hai giá trị này trong `~/.local/state/physiolens/`. Không đưa chúng vào repository.
 - Website chỉ có dữ liệu khi máy chạy API và tunnel còn hoạt động. Tunnel mở lại sẽ có URL mới, nên cần chạy lại `scripts/deploy.sh deploy`.
 - Mọi người dùng chung một mật khẩu. Tài khoản theo vai trò và danh tính người duyệt cần được triển khai trước khi dùng dữ liệu bệnh nhân. Chỉ dùng hồ sơ demo giả lập. `/health` trên API công khai chỉ trả trạng thái. Dữ liệu, CSV và OpenAPI cần khóa khi bật xác thực tại backend. Local và Compose mặc định lắng nghe loopback.
+- Người tập mở link `/home/{token}` cho đơn được giao bằng token thay cho mật khẩu chung. Link có hạn và có thể thu hồi. Xem [cách sử dụng và ranh giới truy cập](docs/home-exercise.md) và [kiểm thử Phase 6](docs/phase-6-qa.md).
 
 ## API giai đoạn 2
 
@@ -119,6 +120,9 @@ Frontend gọi `/api/v1` trên cùng origin. API trực tiếp ở `http://local
 | POST | `/api/v1/sessions/{session_id}/safety-events` (dừng khẩn) |
 | POST | `/api/v1/sessions/{session_id}/reviews` (bác sĩ duyệt) |
 | GET | `/api/v1/dashboard/counts` (số lượng hồ sơ, động tác, phiên, phiên hoàn tất và mẫu) |
+| GET | `/api/v1/patients/{patient_id}/plans` |
+| POST | `/api/v1/plans`, `/api/v1/plans/{plan_id}/stop`, `/api/v1/plans/{plan_id}/link` |
+| GET, POST, PATCH | `/api/v1/home/{token}…` (trang tập của người bệnh, xem [Tập tại nhà](docs/home-exercise.md)) |
 | POST | `/api/v1/mock/measurements` (mẫu mô phỏng, không ghi SQLite) |
 
 Mock adapter nhận JSON `{"exercise_id":1,"duration_ms":12000,"interval_ms":200,"seed":42}`. Thời lượng từ 4.000 đến 60.000 ms, khoảng lấy mẫu từ 100 đến 1.000 ms. ID động tác lấy từ danh mục. Kết quả là danh sách `MeasurementCreate` gồm mẫu đầu và mẫu cuối. Dashboard đếm bản ghi trong SQLite, tránh tải các phép đo riêng lẻ.

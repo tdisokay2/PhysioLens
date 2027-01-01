@@ -1,4 +1,4 @@
-import type { Measurement, MeasurementInput } from "./domain";
+import type { MeasurementInput } from "./domain";
 import { countsTowardsROM } from "./domain.ts";
 import type { PoseResult } from "./pose-adapter";
 
@@ -111,8 +111,8 @@ export function createMeasurementMapper() {
 export function recordMeasurements(
 	source: FrameSource,
 	signal: AbortSignal,
-	save: (samples: MeasurementInput[]) => Promise<Measurement[]>,
-	saved: (measurements: Measurement[]) => void,
+	save: (samples: MeasurementInput[]) => Promise<MeasurementInput[]>,
+	saved: (measurements: MeasurementInput[]) => void,
 	maxQueue = MAX_QUEUE,
 ): Promise<"stopped" | "ended" | "backlog"> {
 	const sampler = createSampler();

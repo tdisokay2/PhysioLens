@@ -11,6 +11,7 @@ from app.core.config import Settings
 from app.main import app
 from app.seed_demo import SeedConfig, seed_demo
 from app.services.clinical_rules import classify, near_threshold
+from tests.test_exercise_plans import downgrade_to_1
 
 API = "/api/v1"
 Measure = Callable[..., dict]
@@ -349,6 +350,7 @@ def test_an_older_database_is_upgraded_without_losing_rows(
         expected = client.get(f"{API}/sessions").json()
 
     # Return the file to the layout that was released before these rules.
+    downgrade_to_1(path)
     added = {
         "measurements": [
             "confidence",

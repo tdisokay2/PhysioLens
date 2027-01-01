@@ -36,7 +36,9 @@ export function BrandMark() {
 
 export function Shell({ children }: { children: ReactNode }) {
 	const path = usePathname();
-	const sessions = useQuery(sessionsQuery());
+	// A patient opens this page from a link that gives no access to the workspace.
+	const home = path.startsWith("/home/");
+	const sessions = useQuery({ ...sessionsQuery(), enabled: !home });
 	const waiting =
 		sessions.data?.filter((item) => item.needs_review).length ?? 0;
 	const active =
@@ -51,6 +53,19 @@ export function Shell({ children }: { children: ReactNode }) {
 		)
 			event.preventDefault();
 	}
+	if (home)
+		return (
+			<MotionConfig reducedMotion="user" transition={{ duration: 0.21 }}>
+				<div className="home-shell">
+					<header className="home-brand">
+						<BrandMark /> PhysioLens
+					</header>
+					<main id="main" className="main">
+						{children}
+					</main>
+				</div>
+			</MotionConfig>
+		);
 	return (
 		<MotionConfig reducedMotion="user" transition={{ duration: 0.21 }}>
 			<a className="skip-link" href="#main">

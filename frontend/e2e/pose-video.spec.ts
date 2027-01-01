@@ -76,3 +76,41 @@ test("measures a real arm and the server summary matches the saved samples", asy
 	for (const sample of samples.filter((sample) => !sample.measurement_valid))
 		expect(sample.angle_deg).toBeNull();
 });
+
+test("a home session stops by itself at the prescribed limit", async ({
+	page,
+}, testInfo) => {
+	const exercises = await (await page.request.get("/api/v1/exercises")).json();
+	const plan = await (
+		await page.request.post("/api/v1/plans", {
+			data: {
+				patient_id: 6,
+				exercise_id: exercises.find(
+					(item: { exercise_code: string }) =>
+						item.exercise_code === "elbow_flexion",
+				).id,
+				side,
+				target_angle_deg: 50,
+				safety_limit_deg: 60,
+				repetitions: 5,
+				sessions_per_week: 5,
+				total_sessions: 5,
+			},
+		})
+	).json();
+	await page.goto(`/home/${plan.token}`);
+	await page.getByRole("button", { name: "Bật camera" }).click();
+	const start = page.getByRole("button", { name: "Bắt đầu tập" });
+	await expect(start).toBeEnabled({ timeout: 30_000 });
+	await start.click();
+	await expect(page.getByText("Đã dừng vì góc vượt giới hạn")).toBeVisible({
+		timeout: 15_000,
+	});
+	await expect(page.getByText("Tạm dừng tập.")).toBeVisible();
+	await page.screenshot({ path: testInfo.outputPath("home-limit.png") });
+	const [saved] = (
+		await (await page.request.get("/api/v1/sessions?patient_id=6")).json()
+	).filter((item: { plan_id: number | null }) => item.plan_id === plan.id);
+	expect(saved.review_reasons).toContain("limit_exceeded");
+	expect(saved.safety_limit_deg).toBe(60);
+});

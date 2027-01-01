@@ -1,7 +1,9 @@
+import logging
 import secrets
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Literal
+from urllib.parse import unquote
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -11,7 +13,19 @@ from fastapi.responses import JSONResponse
 from app.core.config import Settings
 from app.database.connection import create_sqlite_engine
 from app.database.schema import initialize_schema
-from app.routers import catalog, dashboard, sessions
+from app.routers import catalog, dashboard, home, plans, sessions
+
+
+class HideHomeLinkFromAccessLog(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str):
+            path = unquote(args[2].partition("?")[0])
+            return not (path == "/api/v1/home" or path.startswith("/api/v1/home/"))
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(HideHomeLinkFromAccessLog())
 
 
 @asynccontextmanager
@@ -51,6 +65,9 @@ async def require_api_key(
             )
     response = await call_next(request)
     response.headers["Cache-Control"] = "private, no-store"
+    if request.url.path.startswith("/api/v1/home"):
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Robots-Tag"] = "noindex"
     return response
 
 
@@ -63,6 +80,8 @@ app.add_middleware(
 app.include_router(catalog.router, prefix="/api/v1")
 app.include_router(sessions.router, prefix="/api/v1")
 app.include_router(dashboard.router, prefix="/api/v1")
+app.include_router(plans.router, prefix="/api/v1")
+app.include_router(home.router, prefix="/api/v1")
 
 
 @app.exception_handler(RequestValidationError)

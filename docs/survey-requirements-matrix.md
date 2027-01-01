@@ -36,3 +36,11 @@ Nguồn **Gói** là README của gói. Nguồn **01**, **02**, **03** và **04*
 | E08-28 | 01 §8.3; 02 §2.1–2.2 | Theo quy trình phê duyệt dữ liệu, đồng thuận và quản lý thiết bị nếu triển khai thực địa | Demo dùng hồ sơ giả lập và xử lý local; tài liệu lưu giới hạn | Kiểm tra phạm vi demo, chưa có hồ sơ đánh giá thực địa | OUT OF MVP SCOPE | OUT OF MVP SCOPE | OUT OF MVP SCOPE | OUT OF MVP SCOPE | P0 trước pilot | Dương | Chuyển yêu cầu pháp lý/chứng nhận cho bên có thẩm quyền trước pilot thực tế |
 
 Chi tiết lớp kiểm thử và giới hạn từng ca nằm trong [phân tích khoảng cách](survey-gap-analysis.md). Việc cần người duyệt xác nhận nằm trong [checklist nghiệm thu](survey-acceptance-checklist.md).
+
+### Đối chiếu bổ sung cho nhánh tích hợp Phase 6
+
+| ID | Trạng thái Phase 6 | Thay đổi và bằng chứng | Việc còn lại |
+|---|---|---|---|
+| E08-22 | PARTIAL | DTO Home tối thiểu, lớp proxy giữ `no-store` và kiểm tra quyền workspace, log ứng dụng che đường dẫn token. BE kiểm tra phạm vi, cache và nhận dạng trong phản hồi. | Danh tính/quyền người kê, audit theo người và log ở hosting/tunnel cần được xác nhận trước pilot. |
+| E08-24 | PARTIAL | Kê đơn theo danh mục chuẩn, duy trì một phiên công khai đang mở trên mỗi đơn, giữ và mở lại đơn qua luồng duyệt. BE kiểm tra cạnh tranh tạo phiên, ghi trùng và tiến độ. | Nghiệm thu webcam và hướng dẫn tập với khoa. |
+| E08-25 | PARTIAL | Kiểm tra hạn và quyền sở hữu trong cùng giao dịch ghi. Test BE cho hết hạn, đổi link, dừng đơn, kết thúc trong cửa sổ giới hạn và truy cập khác đơn. | Xác nhận các cửa sổ vận hành với khoa và rà log hạ tầng trước pilot. |

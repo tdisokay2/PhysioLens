@@ -46,3 +46,7 @@
 - **Đo giá trị thực địa** dùng các ca giả lập tương đương để đo riêng nhập liệu, xử lý, rà soát/sửa và duyệt. Ghi điều kiện, số người và cách xử lý ca lỗi. Thống kê benchmark AI nằm ngoài phép đo đầu–cuối này.
 
 [Ma trận](survey-requirements-matrix.md) ghi trạng thái theo từng nhánh. [Checklist](survey-acceptance-checklist.md) ghi việc phải xác nhận trước khi nâng phạm vi.
+
+## Cập nhật tích hợp Phase 6
+
+Nhận xét về token, dữ liệu trả về và cạnh tranh ở bảng trên mô tả nhánh Home gốc. Bản tích hợp kiểm tra token, hạn, trạng thái và quyền sở hữu trong giao dịch SQLite. Link thu hồi khi đổi. Khi dừng đơn, chỉ phiên đang mở có cửa sổ ngắn để khôi phục, ghi cảnh báo và hoàn tất. Bắt đầu từ hai tab tạo tối đa một phiên. DTO phiên và mẫu công khai bỏ định danh hồ sơ, định danh đơn và nhật ký duyệt. Các kết luận về quyền theo vai trò, quy trình khoa và giới hạn đánh giá AI vẫn chờ xác nhận. [Báo cáo Phase 6](phase-6-qa.md)

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import type { FrameSource } from "@/lib/camera-recording";
 import {
 	angle,
-	type Measurement,
+	type MeasurementInput,
 	number,
 	observedROM,
 	type Session,
@@ -139,8 +139,8 @@ export function CameraWorkspace({
 	screenToggle: ReactNode;
 	exerciseCode: string;
 	side: Side;
-	samples: Measurement[];
-	session?: Session;
+	samples: MeasurementInput[];
+	session?: Pick<Session, "id">;
 	recording: boolean;
 	locked: boolean;
 	onFrames: (frames?: { record: FrameSource }) => void;

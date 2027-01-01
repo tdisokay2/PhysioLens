@@ -38,3 +38,9 @@ Ghi ngày, commit, môi trường, trình duyệt, chế độ, ID phiên giả 
 - [ ] Kiểm tra giữ đơn sau đau/vượt giới hạn, bác sĩ duyệt trước khi mở lại, nâng cấp từ SQLite v0/v1 và khôi phục từ bản sao lưu thử nghiệm.
 
 Checklist này đánh giá prototype kỹ thuật. Hạng mục còn mở được giữ trong [phân tích khoảng cách](survey-gap-analysis.md).
+
+## Bổ sung nghiệm thu Phase 6
+
+- [x] Kiểm thử API với tạo đồng thời, gửi lô trùng, hết hạn và thu hồi trên tất cả đường dẫn phiên, scope theo đơn và phiên đã hoàn tất.
+- [x] Rà DTO công khai, cache, referrer và chặn log token tại ứng dụng. Log của hosting và tunnel thuộc phần xác minh triển khai.
+- [ ] Dương chạy checklist webcam tại nhà trên bản tích hợp Phase 6 và ghi lại các ca trên hai tab, khi link hết hạn và khi dừng đơn đang tập. [Checklist Phase 6](phase-6-qa.md)
