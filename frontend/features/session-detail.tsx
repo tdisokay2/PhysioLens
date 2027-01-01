@@ -17,7 +17,9 @@ import { Button } from "@/components/ui/button";
 import {
 	dateTime,
 	exerciseLabel,
+	jointLabel,
 	measurementDuration,
+	reviewReasonLabel,
 	sideLabel,
 	vietnamTimeLabel,
 } from "@/lib/domain";
@@ -27,6 +29,7 @@ import {
 	patientQuery,
 	sessionQuery,
 } from "@/lib/queries";
+import { Assessment, ReviewPanel } from "./assessment";
 
 export function SessionDetail({ id }: { id: number }) {
 	const session = useQuery(sessionQuery(id));
@@ -40,6 +43,9 @@ export function SessionDetail({ id }: { id: number }) {
 	const error = queries.find((query) => query.isError)?.error;
 	const data = session.data;
 	const samples = measurements.data ?? [];
+	const exercise = exercises.data?.find(
+		(item) => item.id === data?.exercise_id,
+	);
 	const valid = samples.filter((sample) => sample.measurement_valid).length;
 	return (
 		<Page>
@@ -58,16 +64,22 @@ export function SessionDetail({ id }: { id: number }) {
 				<>
 					<Heading
 						title={`Phiên đo #${id}`}
-						description={`${exerciseLabel(exercises.data?.find((item) => item.id === data.exercise_id))} · Bên ${sideLabel[data.side].toLowerCase()}`}
+						description={`${exerciseLabel(exercise)} · Bên ${sideLabel[data.side].toLowerCase()}`}
 					>
-						{data.status === "in_progress" &&
-							data.measurement_source === "mock" && (
-								<Button asChild>
-									<Link href={`/sessions/new?recover=${id}`}>
-										Mở phiên đang diễn ra
-									</Link>
-								</Button>
-							)}
+						{data.status === "in_progress" && (
+							<Button asChild>
+								<Link href={`/sessions/new?recover=${id}`}>
+									Mở phiên đang diễn ra
+								</Link>
+							</Button>
+						)}
+						{data.status === "completed" && (
+							<Button asChild variant="outline">
+								<a href={`/api/v1/sessions/${id}/export.csv`} download>
+									Xuất CSV
+								</a>
+							</Button>
+						)}
 					</Heading>
 					<section className="panel">
 						<div className="panel-head">
@@ -89,6 +101,19 @@ export function SessionDetail({ id }: { id: number }) {
 							session={data}
 							measurementMs={measurementDuration(samples)}
 						/>
+						{data.status === "completed" && <Assessment session={data} />}
+						{data.status !== "completed" && data.safety_events.length > 0 && (
+							<div className="assessment-alert" data-urgent="true">
+								<div>
+									<strong>Cảnh báo an toàn</strong>
+									<ul>
+										{data.safety_events.map((event) => (
+											<li key={event.id}>{reviewReasonLabel[event.kind]}</li>
+										))}
+									</ul>
+								</div>
+							</div>
+						)}
 						<div className="session-facts">
 							<span>
 								Bắt đầu <strong>{dateTime(data.started_at)}</strong>
@@ -103,10 +128,11 @@ export function SessionDetail({ id }: { id: number }) {
 							</span>
 						</div>
 					</section>
+					{data.status === "completed" && <ReviewPanel session={data} />}
 					<section className="panel">
 						<div className="panel-head">
 							<div>
-								<h2>Dòng thời gian góc khuỷu tay</h2>
+								<h2>Dòng thời gian góc {jointLabel(exercise)}</h2>
 								<p>Góc đo (°) theo số giây từ lúc bắt đầu phiên.</p>
 							</div>
 							<div className="badge-row">
@@ -123,7 +149,7 @@ export function SessionDetail({ id }: { id: number }) {
 						</div>
 						<p className="panel-note">
 							Vạch đứt màu hổ phách chỉ thời điểm mất theo dõi. Mẫu lỗi không có
-							giá trị góc.
+							giá trị góc. ROM không tính các mẫu có cử động bù trừ.
 						</p>
 					</section>
 				</>

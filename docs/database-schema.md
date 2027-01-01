@@ -3,9 +3,11 @@
 | Bảng | Nội dung và ràng buộc |
 |---|---|
 | `patients` | Hồ sơ giả lập, mã `patient_code` duy nhất, tên hiển thị, tuổi tùy chọn, bên bị ảnh hưởng và thời điểm tạo/cập nhật. SQLite bắt buộc `is_synthetic=true`. |
-| `exercises` | Danh mục động tác với mã `exercise_code` duy nhất, tên, khớp, kiểu chuyển động, mô tả tùy chọn và thời điểm tạo. API hỗ trợ khớp khuỷu tay và hai kiểu `flexion`, `extension`. |
+| `exercises` | Danh mục động tác với mã `exercise_code` duy nhất, tên, khớp, kiểu chuyển động, mô tả tùy chọn và thời điểm tạo. API nhận gập/duỗi khuỷu và gấp/dạng vai, là các động tác có ngưỡng trong `clinical_rules.py`. |
 | `rehabilitation_sessions` | Khóa ngoại có chỉ mục tới bệnh nhân và động tác. Lưu bên đo, nguồn đo, thời điểm bắt đầu/kết thúc, trạng thái, cờ giả lập và số liệu tổng kết. |
 | `measurements` | Khóa ngoại tới phiên. Lưu thời gian tính từ đầu phiên, góc, ROM do nguồn báo cáo, số lần lặp tích lũy, tính hợp lệ, lý do lỗi, cờ giả lập và thời điểm tạo. Chỉ mục theo `(session_id, timestamp_ms)` phục vụ lịch sử. |
+| `safety_events` | Sự kiện dừng khẩn: `pain`, `limit_exceeded`, `user_stop`, kèm góc và thời điểm. Mỗi loại tối đa một lần trong một phiên. |
+| `doctor_reviews` | Quyết định của bác sĩ, giá trị bản nháp và kết luận. Trigger SQLite chặn sửa và xóa. |
 
 Các bảng dùng khóa chính số nguyên. Một bệnh nhân và một động tác có thể có nhiều phiên. Một phiên có thể có nhiều phép đo. Lịch sử phép đo sắp theo `timestamp_ms` rồi đến ID nếu trùng thời điểm.
 
@@ -23,6 +25,10 @@ Các bảng dùng khóa chính số nguyên. Một bệnh nhân và một độn
 - Khi hoàn tất, tổng kết lấy góc nhỏ nhất, góc lớn nhất và số lần lặp tích lũy lớn nhất trong các phép đo hợp lệ. ROM bằng góc lớn nhất trừ góc nhỏ nhất. Một góc hợp lệ cho ROM bằng 0. Khi không có góc hợp lệ, góc nhỏ nhất, góc lớn nhất và ROM đều là `null`, số lần lặp là 0.
 - Backend bỏ qua ROM tức thời của nguồn và mọi phép đo lỗi khi tổng kết. SQLite tuần tự hóa việc ghi phép đo và hoàn tất phiên trong các giao dịch ghi.
 
+## Đánh giá và duyệt
+
+Khi hoàn tất phiên, backend tạo **bản nháp** theo `app/services/clinical_rules.py`. Xem [luật nghiệp vụ](clinical-rules.md). ROM bỏ qua các mẫu có bù trừ. `pain_reported` và `compensation_detected` bằng `null` nghĩa là chưa ghi nhận, không phải "không có". Giá trị bản nháp không đổi khi bác sĩ sửa kết luận.
+
 ## Khởi tạo
 
-FastAPI chạy `Base.metadata.create_all()` khi khởi động và bật khóa ngoại trên mỗi kết nối SQLite. Cách khởi tạo này bổ sung bảng còn thiếu và giữ dữ liệu hiện có. Thay đổi cấu trúc bảng sau giai đoạn 2 cần migration có phiên bản. Docker lưu tệp tại `/data/physiolens.sqlite3` trên volume `sqlite-data`.
+FastAPI chạy `Base.metadata.create_all()` khi khởi động và bật khóa ngoại trên mỗi kết nối SQLite. Cách khởi tạo này bổ sung bảng còn thiếu và giữ dữ liệu hiện có. `app/database/schema.py` nâng cấp tệp cũ theo `PRAGMA user_version`. Phiên bản 1 thêm các cột đánh giá và tính bản nháp cho những phiên đã hoàn tất, không đổi số đo đã lưu. Docker lưu tệp tại `/data/physiolens.sqlite3` trên volume `sqlite-data`.

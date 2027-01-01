@@ -174,7 +174,7 @@ export function AngleChart({
 	return (
 		<section
 			className="chart angle-chart"
-			aria-label="Dòng thời gian góc khuỷu tay, các mẫu mất theo dõi tạo khoảng trống"
+			aria-label="Dòng thời gian góc khớp, các mẫu mất theo dõi tạo khoảng trống"
 		>
 			<ResponsiveContainer minWidth={0} minHeight={1}>
 				<LineChart
@@ -204,7 +204,7 @@ export function AngleChart({
 					<Tooltip
 						contentStyle={tooltip}
 						labelFormatter={(v) => `${number(Number(v) / 1000)} giây`}
-						formatter={(value) => [angle(Number(value)), "Góc khuỷu tay"]}
+						formatter={(value) => [angle(Number(value)), "Góc khớp"]}
 					/>
 					{invalidTimes.map((ms) => (
 						<ReferenceLine

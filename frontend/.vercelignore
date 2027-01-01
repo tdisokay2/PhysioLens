@@ -1,0 +1,10 @@
+.next
+node_modules
+.env*
+e2e
+tests
+test-results
+playwright-report
+tsconfig.tsbuildinfo
+# Created by scripts/prepare-pose.mjs during the build.
+public/mediapipe

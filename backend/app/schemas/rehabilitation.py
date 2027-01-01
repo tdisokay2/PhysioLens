@@ -9,17 +9,33 @@ from pydantic import (
     Field,
     StrictBool,
     StringConstraints,
+    computed_field,
     field_serializer,
     field_validator,
     model_validator,
 )
 
+from app.services.clinical_rules import (
+    BANDS,
+    EXERCISE_CODES,
+    MAX_PLANE_OFFSET_DEG,
+    MAX_TRUNK_LEAN_DEG,
+    MIN_CONFIDENCE,
+    Classification,
+    Compensation,
+    ReviewReason,
+)
+
 Side = Literal["left", "right"]
+MeasureType = Literal["active", "passive"]
+SafetyKind = Literal["pain", "limit_exceeded", "user_stop"]
+ReviewDecision = Literal["accept", "override_angle", "override_class"]
 MeasurementSource = Literal["mock", "camera"]
 SessionStatus = Literal["in_progress", "completed", "cancelled"]
 Identifier = Annotated[int, Field(gt=0, le=2**63 - 1)]
 Counter = Annotated[int, Field(strict=True, ge=0, le=2**63 - 1)]
 Angle = Annotated[float, Field(strict=True, ge=0, le=180, allow_inf_nan=False)]
+Confidence = Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
 Code = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)
 ]
@@ -84,20 +100,32 @@ class PatientResponse(PatientFields, APIResponse):
 class ExerciseFields(BaseModel):
     exercise_code: Code
     name: Name
-    joint: Literal["elbow"]
-    movement_type: Literal["flexion", "extension"]
+    joint: Literal["elbow", "shoulder"]
+    movement_type: Literal["flexion", "extension", "abduction"]
     description: (
         Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] | None
     ) = None
 
 
 class ExerciseCreate(ExerciseFields, APIRequest):
-    pass
+    @model_validator(mode="after")
+    def validate_movement(self) -> Self:
+        if (self.joint, self.movement_type) not in BANDS:
+            raise ValueError("This joint and movement have no ROM reference")
+        return self
 
 
 class ExerciseResponse(ExerciseFields, APIResponse):
     id: int
     created_at: StoredTimestamp
+
+    @computed_field
+    @property
+    def available_for_measurement(self) -> bool:
+        return (
+            self.exercise_code in EXERCISE_CODES
+            and self.exercise_code == f"{self.joint}_{self.movement_type}"
+        )
 
 
 class SessionCreate(APIRequest):
@@ -105,11 +133,58 @@ class SessionCreate(APIRequest):
     exercise_id: Annotated[Identifier, Field(strict=True)]
     side: Side
     measurement_source: MeasurementSource
+    measure_type: MeasureType | None = None
+    safety_limit_deg: (
+        Annotated[float, Field(gt=0, le=180, allow_inf_nan=False)] | None
+    ) = None
     started_at: InputTimestamp | None = None
 
 
 class SessionComplete(APIRequest):
     ended_at: InputTimestamp | None = None
+    pain_reported: StrictBool | None = None
+
+
+class SafetyEventCreate(APIRequest):
+    kind: SafetyKind
+    angle_deg: Angle | None = None
+    timestamp_ms: Counter | None = None
+
+
+class SafetyEventResponse(APIResponse):
+    id: int
+    kind: SafetyKind
+    angle_deg: float | None
+    timestamp_ms: int | None
+    created_at: StoredTimestamp
+
+
+class DoctorReviewCreate(APIRequest):
+    decision: ReviewDecision
+    override_angle_deg: Angle | None = None
+    override_class: Classification | None = None
+    override_reason: Reason | None = None
+
+    @model_validator(mode="after")
+    def validate_override(self) -> Self:
+        if (self.decision == "override_angle") != (self.override_angle_deg is not None):
+            raise ValueError("override_angle requires only override_angle_deg")
+        if (self.decision == "override_class") != (self.override_class is not None):
+            raise ValueError("override_class requires only override_class")
+        if self.decision != "accept" and self.override_reason is None:
+            raise ValueError("An override requires a reason")
+        return self
+
+
+class DoctorReviewResponse(APIResponse):
+    id: int
+    decision: ReviewDecision
+    override_reason: str | None
+    original_angle_deg: float | None
+    original_classification: Classification | None
+    final_angle_deg: float | None
+    final_classification: Classification | None
+    created_at: StoredTimestamp
 
 
 class SessionResponse(APIResponse):
@@ -126,6 +201,19 @@ class SessionResponse(APIResponse):
     max_angle_deg: float | None
     rom_deg: float | None
     is_synthetic: bool
+    measure_type: MeasureType | None
+    safety_limit_deg: float | None
+    pain_reported: bool | None
+    confidence_score: float | None
+    compensation_detected: list[Compensation] | None
+    compensated_repetitions: int | None
+    assessed_angle_deg: float | None
+    classification: Classification | None
+    review_reasons: list[ReviewReason] | None
+    rule_version: str | None
+    needs_review: bool
+    safety_events: list[SafetyEventResponse]
+    reviews: list[DoctorReviewResponse]
     created_at: StoredTimestamp
     updated_at: StoredTimestamp
 
@@ -138,6 +226,11 @@ class MeasurementFields(BaseModel):
     measurement_valid: StrictBool
     invalid_reason: Reason | None = None
     is_synthetic: StrictBool
+    confidence: Confidence | None = None
+    trunk_lean_deg: Angle | None = None
+    plane_offset_deg: Angle | None = None
+    # None: not checked. "none": checked and not found.
+    compensation: Compensation | None = None
 
 
 class MeasurementCreate(MeasurementFields, APIRequest):
@@ -148,11 +241,23 @@ class MeasurementCreate(MeasurementFields, APIRequest):
                 raise ValueError(
                     "A valid measurement requires an angle and no invalid_reason"
                 )
+            if self.confidence is not None and self.confidence < MIN_CONFIDENCE:
+                raise ValueError("Confidence is too low for a valid measurement")
+            if (self.plane_offset_deg or 0) > MAX_PLANE_OFFSET_DEG:
+                raise ValueError("The movement is too far from the camera plane")
+            if (self.trunk_lean_deg or 0) > MAX_TRUNK_LEAN_DEG and (
+                self.compensation in (None, "none")
+            ):
+                raise ValueError("This trunk lean must be marked as compensation")
         elif self.angle_deg is not None or self.invalid_reason is None:
             raise ValueError(
                 "An invalid measurement requires a null angle and an invalid_reason"
             )
         return self
+
+
+class MeasurementBatch(APIRequest):
+    measurements: list[MeasurementCreate] = Field(min_length=1, max_length=100)
 
 
 class MeasurementResponse(MeasurementFields, APIResponse):

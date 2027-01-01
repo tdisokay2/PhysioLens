@@ -58,12 +58,12 @@ def test_seed_reproducibility_and_idempotency(tmp_path, monkeypatch) -> None:
     assert seed_demo(config, second_settings) == first
     original = snapshot(Settings())
     assert snapshot(second_settings) == original
-    assert [len(rows) for rows in original] == [3, 2, 9, first.measurements]
+    assert [len(rows) for rows in original] == [3, 4, 9, first.measurements]
     assert seed_demo(config) == replace(first, created=False)
     assert snapshot(Settings()) == original
     new_batch = seed_demo(config.model_copy(update={"seed": 8}))
     assert new_batch.batch != first.batch
-    assert [len(rows) for rows in snapshot(Settings())][:3] == [6, 2, 18]
+    assert [len(rows) for rows in snapshot(Settings())][:3] == [6, 4, 18]
 
 
 def test_default_data_relationships_timing_and_progress(tmp_path, monkeypatch) -> None:
@@ -71,7 +71,7 @@ def test_default_data_relationships_timing_and_progress(tmp_path, monkeypatch) -
     monkeypatch.setattr(seed_module, "utc_now", lambda: reference)
     settings = Settings(sqlite_path=tmp_path / "default.sqlite3")
     result = seed_demo(SeedConfig(), settings)
-    assert (result.patients, result.exercises, result.sessions) == (15, 2, 240)
+    assert (result.patients, result.exercises, result.sessions) == (15, 4, 240)
     engine = create_sqlite_engine(settings.sqlite_path)
     oldest = datetime(2026, 11, 30)
     try:
@@ -191,12 +191,14 @@ def test_future_seed_date_is_rejected_and_legacy_batch_is_preserved(
     after = snapshot(settings)
     assert [len(rows) for rows in after] == [
         6,
-        2,
+        4,
         8,
         legacy.measurements + current.measurements,
     ]
     assert all(
-        set(older).issubset(newer) for older, newer in zip(before, after, strict=True)
+        row in newer
+        for older, newer in zip(before, after, strict=True)
+        for row in older
     )
 
     monkeypatch.setattr(seed_module, "utc_now", lambda: datetime(2026, 12, 29))

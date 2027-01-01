@@ -1,11 +1,24 @@
 "use client";
 
-import { CircleAlert, Square, Video } from "lucide-react";
+import { Check, CircleAlert, Square, Video } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useCallback, useEffect, useRef } from "react";
+import { AngleChart } from "@/components/charts";
 import { Filter } from "@/components/shared";
 import { Button } from "@/components/ui/button";
+import type { FrameSource } from "@/lib/camera-recording";
+import {
+	angle,
+	type Measurement,
+	number,
+	observedROM,
+	type Session,
+	type Side,
+	sideLabel,
+} from "@/lib/domain";
+import type { Compensation, LostReason, PoseResult } from "@/lib/pose-adapter";
 import { type CameraStatus, useCamera } from "./use-camera";
+import { type EngineStatus, usePoseEngine } from "./use-pose-engine";
 
 const messages: Record<CameraStatus, { label: string; hint: string }> = {
 	idle: {
@@ -42,9 +55,100 @@ const messages: Record<CameraStatus, { label: string; hint: string }> = {
 	},
 };
 
-export function CameraWorkspace({ screenToggle }: { screenToggle: ReactNode }) {
+const engineMessages: Record<EngineStatus, { label: string; hint: string }> = {
+	idle: {
+		label: "Bộ nhận diện chưa chạy",
+		hint: "Bật camera để tải bộ nhận diện tư thế.",
+	},
+	loading: {
+		label: "Đang tải bộ nhận diện",
+		hint: "Lần đầu có thể mất vài giây.",
+	},
+	ready: {
+		label: "Bộ nhận diện sẵn sàng",
+		hint: "Video được xử lý tại trình duyệt, không gửi đi và không lưu lại.",
+	},
+	error: {
+		label: "Bộ nhận diện gặp lỗi",
+		hint: "Không tải hoặc không chạy được mô hình. Hãy thử lại.",
+	},
+};
+
+const lostMessages: Record<LostReason, string> = {
+	missing_landmark: "Không thấy người trong khung",
+	low_confidence: "Tay bị che hoặc nằm ngoài khung",
+	camera_plane: "Tay lệch khỏi mặt phẳng camera. Xoay người theo hướng dẫn.",
+	degenerate_geometry: "Tay ở quá xa hoặc hướng thẳng vào camera",
+};
+
+// Fixed wording. The clinic should approve these lines before patients use them.
+const compensationHints: Record<Exclude<Compensation, "none">, string> = {
+	trunk_lean: "Đang nghiêng thân. Giữ thân thẳng, góc này không được tính.",
+	shoulder_hike: "Đang nhún vai. Thả lỏng vai, góc này không được tính.",
+	back_arch: "Đang ưỡn lưng. Giữ lưng thẳng, góc này không được tính.",
+};
+const viewHints: Record<string, string> = {
+	shoulder_flexion:
+		"Đứng nghiêng, vai cần đo hướng về camera. Lấy trọn từ đầu đến hông.",
+	shoulder_abduction:
+		"Đứng đối diện camera. Lấy trọn hai vai, hai hông và cánh tay khi giơ cao.",
+};
+const ELBOW_HINT =
+	"Đứng nghiêng, khuỷu cần đo hướng về camera. Giữ vai, khuỷu và cổ tay trong khung.";
+
+const CHART_SAMPLES = 300;
+
+function drawArm(canvas: HTMLCanvasElement, result: PoseResult | null) {
+	const pen = canvas.getContext("2d");
+	if (!pen) return;
+	pen.clearRect(0, 0, canvas.width, canvas.height);
+	if (!result?.landmarks.length) return;
+	const points = result.landmarks.map((point) => ({
+		x: point.x * canvas.width,
+		y: point.y * canvas.height,
+	}));
+	const unit = canvas.height / 100;
+	pen.strokeStyle = result.status === "tracking" ? "#c9f862" : "#fbca89";
+	pen.fillStyle = pen.strokeStyle;
+	pen.lineWidth = unit;
+	pen.lineCap = "round";
+	pen.beginPath();
+	for (const { x, y } of points) pen.lineTo(x, y);
+	pen.stroke();
+	for (const { x, y } of points) {
+		pen.beginPath();
+		pen.arc(x, y, unit * 1.4, 0, Math.PI * 2);
+		pen.fill();
+	}
+}
+
+// Below this rate a quick repetition can fall between two frames.
+const MIN_FPS = 5;
+
+export function CameraWorkspace({
+	screenToggle,
+	exerciseCode,
+	side,
+	samples,
+	session,
+	recording,
+	locked,
+	onFrames,
+	children,
+}: {
+	screenToggle: ReactNode;
+	exerciseCode: string;
+	side: Side;
+	samples: Measurement[];
+	session?: Session;
+	recording: boolean;
+	locked: boolean;
+	onFrames: (frames?: { record: FrameSource }) => void;
+	children: ReactNode;
+}) {
 	const { status, devices, deviceId, stream, start, select, end } = useCamera();
 	const video = useRef<HTMLVideoElement>(null);
+	const overlay = useRef<HTMLCanvasElement>(null);
 	const reduced = useReducedMotion();
 	const message = messages[status];
 	const active = status === "ready" || status === "requesting";
@@ -59,6 +163,45 @@ export function CameraWorkspace({ screenToggle }: { screenToggle: ReactNode }) {
 			element.srcObject = null;
 		};
 	}, [stream]);
+
+	const draw = useCallback((result: PoseResult | null) => {
+		const canvas = overlay.current;
+		const source = video.current;
+		if (!canvas) return;
+		// Matching the video size lets object-fit align both layers, letterbox included.
+		if (
+			source?.videoWidth &&
+			(canvas.width !== source.videoWidth ||
+				canvas.height !== source.videoHeight)
+		) {
+			canvas.width = source.videoWidth;
+			canvas.height = source.videoHeight;
+		}
+		drawArm(canvas, result);
+	}, []);
+	const engine = usePoseEngine(video, stream, exerciseCode, side, draw);
+	const { record } = engine;
+	const engineReady = engine.status === "ready";
+	useEffect(() => {
+		onFrames(engineReady ? { record } : undefined);
+		return () => onFrames(undefined);
+	}, [engineReady, record, onFrames]);
+
+	const result = engine.reading?.result;
+	const saved = samples.at(-1);
+	const lastValid = samples.findLast((sample) => sample.measurement_valid);
+	// While measuring or previewing, show the live frame. Otherwise show what was saved.
+	const live = recording || !session;
+	const shownAngle = live
+		? (result?.angleDeg ?? null)
+		: (saved?.angle_deg ?? null);
+	const confidence = result?.posture.confidence ?? null;
+	const compensation =
+		result?.posture.compensation && result.posture.compensation !== "none"
+			? result.posture.compensation
+			: undefined;
+	const warned = result?.status === "lost" || compensation !== undefined;
+	const engineMessage = engineMessages[engine.status];
 
 	return (
 		<div className="monitor-layout camera-layout">
@@ -81,8 +224,8 @@ export function CameraWorkspace({ screenToggle }: { screenToggle: ReactNode }) {
 						aria-label="Hình ảnh trực tiếp"
 					/>
 					<div className="camera-overlay" aria-hidden="true">
-						<div className="camera-guide" />
-						<div className="camera-landmarks" />
+						{!result?.landmarks.length && <div className="camera-guide" />}
+						<canvas ref={overlay} className="camera-landmarks" />
 					</div>
 					{status !== "ready" && (
 						<motion.div
@@ -103,29 +246,69 @@ export function CameraWorkspace({ screenToggle }: { screenToggle: ReactNode }) {
 					aria-label="Chỉ số đo camera"
 				>
 					<div className="angle-readout">
-						<span>Góc khuỷu tay</span>
-						<strong>—</strong>
+						<span>
+							Góc {exerciseCode.startsWith("shoulder_") ? "vai" : "khuỷu tay"}
+						</span>
+						<strong data-testid="camera-angle">{angle(shownAngle)}</strong>
 					</div>
-					{["ROM quan sát", "Số lần lặp", "Độ tin cậy"].map((label) => (
+					{[
+						["ROM đã lưu", angle(observedROM(samples))],
+						["Số lần lặp", number(lastValid?.repetitions ?? null)],
+						[
+							"Độ tin cậy",
+							confidence === null ? "—" : `${number(confidence * 100)}%`,
+						],
+					].map(([label, value]) => (
 						<div className="camera-metric" key={label}>
 							<span>{label}</span>
-							<b>—</b>
+							<b>{value}</b>
 						</div>
 					))}
 				</section>
+				{result && (
+					<div
+						className="tracking camera-tracking"
+						data-lost={warned}
+						role="status"
+					>
+						{warned ? <CircleAlert size={16} /> : <Check size={16} />}
+						<span>
+							{result.status === "lost"
+								? lostMessages[result.reason]
+								: compensation
+									? compensationHints[compensation]
+									: `Đang theo dõi tay ${sideLabel[side].toLowerCase()}`}
+						</span>
+					</div>
+				)}
+				{session && (
+					<div className="instrument-timeline">
+						<div className="instrument-timeline-head">
+							<h3>Dòng thời gian góc (°)</h3>
+							<span data-testid="camera-saved-count">
+								{samples.length} mẫu đã lưu
+							</span>
+						</div>
+						<AngleChart samples={samples.slice(-CHART_SAMPLES)} live />
+					</div>
+				)}
 			</section>
 			<section className="panel live-controls">
 				<div className="panel-head">
 					<div>
-						<h2>Thiết lập camera</h2>
-						<p>Xem trước hình ảnh tại thiết bị này.</p>
+						<h2>{session ? "Điều khiển phiên" : "Thiết lập camera"}</h2>
+						<p>
+							{session
+								? `Phiên #${session.id}`
+								: "Hình ảnh chỉ xử lý tại thiết bị này."}
+						</p>
 					</div>
 				</div>
 				<div className="live-controls-body">
 					<Filter
 						name="Thiết bị camera"
 						value={deviceId}
-						disabled={status === "unsupported"}
+						disabled={status === "unsupported" || locked}
 						onChange={(event) => select(event.target.value)}
 					>
 						<option value="">Camera mặc định</option>
@@ -143,10 +326,18 @@ export function CameraWorkspace({ screenToggle }: { screenToggle: ReactNode }) {
 					</Filter>
 					<div className="camera-status" data-status={status} role="status">
 						<strong>{message.label}</strong>
-						<p>{message.hint}</p>
+						<p>
+							{status === "ready"
+								? (viewHints[exerciseCode] ?? ELBOW_HINT)
+								: message.hint}
+						</p>
 					</div>
 					{active ? (
-						<Button variant="outline" onClick={() => end("stopped")}>
+						<Button
+							variant="outline"
+							disabled={recording}
+							onClick={() => end("stopped")}
+						>
 							<Square size={15} /> Tắt camera
 						</Button>
 					) : (
@@ -160,10 +351,27 @@ export function CameraWorkspace({ screenToggle }: { screenToggle: ReactNode }) {
 					<div className="camera-ai">
 						<CircleAlert size={17} aria-hidden="true" />
 						<div>
-							<strong>Chưa kết nối AI Engine</strong>
-							<p>Tính năng đo và lưu phiên camera sẽ có sau khi tích hợp AI.</p>
+							<strong>{engineMessage.label}</strong>
+							<p>{engineMessage.hint}</p>
+							{engine.reading && (
+								<p data-testid="engine-speed">
+									{number(engine.reading.fps)} khung/giây ·{" "}
+									{number(engine.reading.processingMs)} ms/khung
+								</p>
+							)}
+							{engine.reading &&
+								engine.reading.fps > 0 &&
+								engine.reading.fps < MIN_FPS && (
+									<p>Máy xử lý chậm, số lần lặp có thể bị đếm thiếu.</p>
+								)}
+							{engine.status === "error" && (
+								<Button variant="outline" onClick={engine.retry}>
+									Tải lại bộ nhận diện
+								</Button>
+							)}
 						</div>
 					</div>
+					{children}
 				</div>
 			</section>
 		</div>

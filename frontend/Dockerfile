@@ -11,7 +11,10 @@ COPY components ./components
 COPY features ./features
 COPY lib ./lib
 COPY public ./public
-COPY next.config.ts postcss.config.mjs tsconfig.json THIRD-PARTY-NOTICES.md ./
+COPY scripts ./scripts
+COPY next.config.ts proxy.ts postcss.config.mjs tsconfig.json THIRD-PARTY-NOTICES.md ./
+
+RUN node scripts/prepare-pose.mjs
 
 EXPOSE 3000
 CMD ["npm", "run", "dev", "--", "--hostname", "0.0.0.0"]

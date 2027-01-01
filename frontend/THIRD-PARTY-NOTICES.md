@@ -47,3 +47,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## MediaPipe Tasks Vision · Pose Landmarker Full
+
+Apache License 2.0. Copyright The MediaPipe Authors.
+
+The runtime and model are copied unmodified into `public/mediapipe` at build time.
+The full license and notices ship with the package in
+`node_modules/@mediapipe/tasks-vision/LICENSE` and `NOTICE`.

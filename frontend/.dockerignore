@@ -9,10 +9,13 @@
 !lib/**
 !public/
 !public/**
+!scripts/
+!scripts/**
 !package.json
 !package-lock.json
 !postcss.config.mjs
 !next.config.ts
+!proxy.ts
 !tsconfig.json
 !THIRD-PARTY-NOTICES.md
 **/.env*

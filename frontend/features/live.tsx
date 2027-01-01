@@ -9,6 +9,7 @@ import {
 	FlaskConical,
 	Maximize,
 	Minimize,
+	OctagonAlert,
 	Play,
 	Square,
 } from "lucide-react";
@@ -28,21 +29,33 @@ import {
 	SummaryMetrics,
 } from "@/components/shared";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { FrameSource } from "@/lib/camera-recording";
 import {
 	angle,
 	elapsed,
 	exerciseLabel,
 	measurementDuration,
 	observedROM,
+	type MeasureType,
+	measureTypeLabel,
+	type SafetyKind,
 	type Session,
-	sessionDuration,
 	type Side,
+	sessionDuration,
 	sideLabel,
 } from "@/lib/domain";
 import { exercisesQuery, patientsQuery } from "@/lib/queries";
+import { Assessment } from "./assessment";
 import { CameraWorkspace } from "./camera-workspace";
 import { useLiveSession } from "./use-live-session";
 import { useMonitorView } from "./use-monitor-view";
+
+const stopMessages: Record<SafetyKind, string> = {
+	pain: "Đã dừng vì người bệnh báo đau.",
+	limit_exceeded: "Đã dừng vì góc vượt giới hạn an toàn.",
+	user_stop: "Đã dừng khẩn cấp.",
+};
 
 function SessionClock({
 	session,
@@ -85,17 +98,17 @@ export function Live({
 	const live = useLiveSession(recover);
 	const { monitor, toggle, mode, changeMode } = useMonitorView();
 	const [source, setSource] = useState<"mock" | "camera">("mock");
+	const [frames, setFrames] = useState<{ record: FrameSource }>();
 	const [patient, setPatient] = useState(patientId ? String(patientId) : "");
 	const [exercise, setExercise] = useState("");
 	const [side, setSide] = useState<Side>();
+	const [measureType, setMeasureType] = useState<MeasureType>("active");
+	const [limit, setLimit] = useState("");
 	const reduced = useReducedMotion();
 	const chosenPatient = patients.data?.find(
 		(item) => item.id === Number(patient),
 	);
 	const chosenSide = side ?? chosenPatient?.affected_side ?? "right";
-	const chosenExercise = exercises.data?.find(
-		(item) => item.id === Number(exercise),
-	);
 	const latest = live.samples.at(-1);
 	const valid = live.samples.filter((item) => item.measurement_valid);
 	const lastValid = valid.at(-1);
@@ -110,6 +123,21 @@ export function Live({
 	const expanded = mode !== "normal";
 	const ViewIcon = expanded ? Minimize : Maximize;
 	const sourceLocked = live.phase !== "idle";
+	// A session opened from history decides the view by its own source.
+	const view = session?.measurement_source ?? source;
+	const camera = view === "camera";
+	// Simulated samples exist for the elbow only.
+	const available = exercises.data?.filter(
+		(item) =>
+			item.available_for_measurement && (camera || item.joint === "elbow"),
+	);
+	const chosenExercise = session
+		? exercises.data?.find((item) => item.id === session.exercise_id)
+		: available?.find((item) => item.id === Number(exercise));
+	const limitDeg = limit.trim() === "" ? null : Number(limit);
+	const limitValid =
+		limitDeg === null ||
+		(Number.isFinite(limitDeg) && limitDeg > 0 && limitDeg <= 180);
 	const screenToggle = (
 		<Button
 			ref={toggle}
@@ -118,18 +146,249 @@ export function Live({
 			aria-pressed={expanded}
 			onClick={() => void changeMode()}
 		>
-			<ViewIcon size={16} />{" "}
-			{expanded ? "Thoát mở rộng" : "Mở rộng màn hình"}
+			<ViewIcon size={16} /> {expanded ? "Thoát mở rộng" : "Mở rộng màn hình"}
 		</Button>
+	);
+
+	const controls = (
+		<>
+			{!advanced && (
+				<>
+					<Filter
+						name="Chọn bệnh nhân"
+						value={chosenPatient ? patient : ""}
+						disabled={busy}
+						onChange={(event) => {
+							setPatient(event.target.value);
+							setSide(undefined);
+						}}
+					>
+						<option value="">Chọn hồ sơ giả lập</option>
+						{patients.data?.map((item) => (
+							<option key={item.id} value={item.id}>
+								{item.display_name} · {item.patient_code}
+							</option>
+						))}
+					</Filter>
+					<Filter
+						name="Chọn động tác"
+						value={chosenExercise ? exercise : ""}
+						disabled={busy}
+						onChange={(event) => setExercise(event.target.value)}
+					>
+						<option value="">Chọn động tác đo</option>
+						{available?.map((item) => (
+							<option key={item.id} value={item.id}>
+								{exerciseLabel(item)}
+							</option>
+						))}
+					</Filter>
+					<Filter
+						name="Bên đo"
+						value={chosenSide}
+						disabled={busy}
+						onChange={(event) => setSide(event.target.value as Side)}
+					>
+						<option value="left">Trái</option>
+						<option value="right">Phải</option>
+					</Filter>
+					<Filter
+						name="Kiểu đo"
+						value={measureType}
+						disabled={busy}
+						onChange={(event) =>
+							setMeasureType(event.target.value as MeasureType)
+						}
+					>
+						{Object.entries(measureTypeLabel).map(([key, label]) => (
+							<option key={key} value={key}>
+								{label}
+							</option>
+						))}
+					</Filter>
+					<label className="field" htmlFor="safety-limit">
+						<span>Giới hạn an toàn do bác sĩ đặt (°)</span>
+						<Input
+							id="safety-limit"
+							type="number"
+							min={1}
+							max={180}
+							placeholder="Để trống nếu không đặt"
+							value={limit}
+							disabled={busy}
+							aria-invalid={!limitValid}
+							onChange={(event) => setLimit(event.target.value)}
+						/>
+					</label>
+					{!limitValid && (
+						<p role="alert" className="muted">
+							Giới hạn phải lớn hơn 0 và không quá 180°.
+						</p>
+					)}
+					{!patients.data?.length && !setupError && (
+						<Link href="/patients" className="text-link">
+							Tạo hồ sơ giả lập trước khi đo
+						</Link>
+					)}
+					{exercises.data?.length === 0 && (
+						<p className="muted">
+							Danh mục động tác trống. Hãy nạp dữ liệu demo theo hướng dẫn cài
+							đặt.
+						</p>
+					)}
+					<Button
+						disabled={
+							busy ||
+							!chosenPatient ||
+							!chosenExercise ||
+							!limitValid ||
+							(camera && !frames)
+						}
+						onClick={() => {
+							if (chosenPatient && chosenExercise)
+								void live.start(
+									{
+										patient_id: chosenPatient.id,
+										exercise_id: chosenExercise.id,
+										side: chosenSide,
+										measurement_source: source,
+										measure_type: measureType,
+										safety_limit_deg: limitDeg,
+									},
+									frames?.record,
+								);
+						}}
+					>
+						<Play size={16} /> {busy ? "Đang khởi tạo…" : "Bắt đầu đo"}
+					</Button>
+				</>
+			)}
+			{live.phase === "playing" && (
+				<div className="emergency">
+					<Button variant="danger" onClick={() => live.stopNow("pain")}>
+						<OctagonAlert size={17} /> Báo đau – dừng ngay
+					</Button>
+					<Button variant="danger" onClick={() => live.stopNow("user_stop")}>
+						<Square size={15} /> Dừng khẩn cấp
+					</Button>
+				</div>
+			)}
+			{live.stopped && (
+				<p role="alert" className="assessment-alert" data-urgent="true">
+					<OctagonAlert size={17} aria-hidden="true" />
+					<span>
+						{stopMessages[live.stopped]}{" "}
+						{finished
+							? "Phiên đã vào danh sách chờ bác sĩ."
+							: "Đang gửi cảnh báo vào danh sách chờ bác sĩ."}
+					</span>
+				</p>
+			)}
+			{live.error && <ErrorPanel error={live.error} />}
+			{live.notice && (
+				<p role="status" className="muted">
+					{live.notice}
+				</p>
+			)}
+			{session && (
+				<div className="badge-row">
+					<StatusBadge status={session.status} />
+					<SourceBadge source={session.measurement_source} />
+				</div>
+			)}
+			{live.phase === "playing" && (
+				<p className="muted">
+					{live.pending
+						? "Đang lưu mẫu đo…"
+						: camera
+							? "Đang đo từ camera."
+							: "Đang phát mẫu mô phỏng."}
+				</p>
+			)}
+			{live.phase === "ready" && (
+				<p className="muted">
+					{camera ? "Đã dừng đo." : "Đã phát hết mẫu."} Hoàn tất để xem tổng kết
+					từ máy chủ.
+				</p>
+			)}
+			{live.phase === "verified" && (
+				<p className="muted">
+					Đã kiểm tra mẫu trên máy chủ. Bạn có thể hoàn tất phần đã lưu.
+				</p>
+			)}
+			{live.phase === "finishing" && (
+				<p role="status" className="muted">
+					Đang xác nhận dữ liệu đã lưu…
+				</p>
+			)}
+			{live.phase === "recover" && (
+				<>
+					<p className="muted">
+						Kiểm tra phiên #{live.recoveryId} để xác nhận các mẫu đã lưu trước
+						khi hoàn tất.
+					</p>
+					<Button onClick={() => void live.verify()}>
+						Kiểm tra phiên đã lưu
+					</Button>
+				</>
+			)}
+			{live.phase === "uncertain" && (
+				<>
+					<p className="muted">
+						Máy chủ có thể đã tạo phiên. Kiểm tra lịch sử trước khi bắt đầu
+						phiên khác.
+					</p>
+					<Button variant="outline" asChild>
+						<Link href="/sessions">Kiểm tra lịch sử</Link>
+					</Button>
+					<Button variant="ghost" onClick={live.reset}>
+						Tôi đã kiểm tra
+					</Button>
+				</>
+			)}
+			{session && ["playing", "ready", "verified"].includes(live.phase) && (
+				<Filter
+					name="Đau khi đo"
+					value={live.pain === undefined ? "" : String(live.pain)}
+					onChange={(event) => {
+						if (event.target.value === "true") {
+							live.stopNow("pain");
+							return;
+						}
+						live.setPain(event.target.value === "" ? undefined : false);
+					}}
+				>
+					<option value="">Chưa hỏi</option>
+					<option value="false">Không</option>
+					<option value="true">Có</option>
+				</Filter>
+			)}
+			{session && ["playing", "ready", "verified"].includes(live.phase) && (
+				<Button onClick={live.complete}>
+					<Square size={15} />{" "}
+					{live.phase === "playing" ? "Dừng và hoàn tất" : "Hoàn tất phiên"}
+				</Button>
+			)}
+			{advanced && session && (
+				<Link className="text-link" href={`/sessions/${session.id}`}>
+					Xem phiên đã lưu <ArrowUpRight size={16} />
+				</Link>
+			)}
+			{["done", "closed", "recover", "verified"].includes(live.phase) && (
+				<Button variant="ghost" onClick={live.reset}>
+					Về thiết lập phiên
+				</Button>
+			)}
+		</>
 	);
 
 	return (
 		<Page>
 			<Heading
 				title="Phiên đo mới"
-				description="Chạy phiên đo mô phỏng hoặc xem hình ảnh trực tiếp từ camera."
+				description="Đo vai, khuỷu tay bằng camera hoặc chạy phiên đo mô phỏng."
 			/>
-			{source === "mock" && setupError && !advanced && (
+			{setupError && !advanced && (
 				<ErrorPanel
 					error={setupError}
 					retry={() => {
@@ -142,7 +401,7 @@ export function Live({
 				<div className="panel source-control">
 					<Filter
 						name="Nguồn đo"
-						value={source}
+						value={view}
 						disabled={sourceLocked}
 						onChange={(event) => {
 							if (!sourceLocked)
@@ -156,8 +415,23 @@ export function Live({
 						<p className="muted">Về thiết lập phiên để đổi nguồn đo.</p>
 					)}
 				</div>
-				{source === "camera" ? (
-					<CameraWorkspace screenToggle={screenToggle} />
+				{camera ? (
+					<CameraWorkspace
+						screenToggle={screenToggle}
+						exerciseCode={
+							chosenExercise
+								? `${chosenExercise.joint}_${chosenExercise.movement_type}`
+								: "elbow_flexion"
+						}
+						side={session?.side ?? chosenSide}
+						samples={live.samples}
+						session={session}
+						recording={live.phase === "playing"}
+						locked={sourceLocked}
+						onFrames={setFrames}
+					>
+						{controls}
+					</CameraWorkspace>
 				) : !advanced && (patients.isPending || exercises.isPending) ? (
 					<Loading />
 				) : (
@@ -276,152 +550,7 @@ export function Live({
 									</p>
 								</div>
 							</div>
-							<div className="live-controls-body">
-								{!advanced && (
-									<>
-										<Filter
-											name="Chọn bệnh nhân"
-											value={chosenPatient ? patient : ""}
-											disabled={busy}
-											onChange={(event) => {
-												setPatient(event.target.value);
-												setSide(undefined);
-											}}
-										>
-											<option value="">Chọn hồ sơ giả lập</option>
-											{patients.data?.map((item) => (
-												<option key={item.id} value={item.id}>
-													{item.display_name} · {item.patient_code}
-												</option>
-											))}
-										</Filter>
-										<Filter
-											name="Chọn động tác"
-											value={exercise}
-											disabled={busy}
-											onChange={(event) => setExercise(event.target.value)}
-										>
-											<option value="">Chọn động tác khuỷu tay</option>
-											{exercises.data?.map((item) => (
-												<option key={item.id} value={item.id}>
-													{exerciseLabel(item)}
-												</option>
-											))}
-										</Filter>
-										<Filter
-											name="Bên đo"
-											value={chosenSide}
-											disabled={busy}
-											onChange={(event) => setSide(event.target.value as Side)}
-										>
-											<option value="left">Trái</option>
-											<option value="right">Phải</option>
-										</Filter>
-										{!patients.data?.length && !setupError && (
-											<Link href="/patients" className="text-link">
-												Tạo hồ sơ giả lập trước khi đo
-											</Link>
-										)}
-										{exercises.data?.length === 0 && (
-											<p className="muted">
-												Danh mục động tác trống. Hãy nạp dữ liệu demo theo hướng
-												dẫn cài đặt.
-											</p>
-										)}
-										<Button
-											disabled={busy || !chosenPatient || !chosenExercise}
-											onClick={() => {
-												if (chosenPatient && chosenExercise)
-													void live.start({
-														patient_id: chosenPatient.id,
-														exercise_id: chosenExercise.id,
-														side: chosenSide,
-														measurement_source: "mock",
-													});
-											}}
-										>
-											<Play size={16} />{" "}
-											{busy ? "Đang khởi tạo…" : "Bắt đầu đo"}
-										</Button>
-									</>
-								)}
-								{live.error && <ErrorPanel error={live.error} />}
-								{session && (
-									<div className="badge-row">
-										<StatusBadge status={session.status} />
-										<SourceBadge source={session.measurement_source} />
-									</div>
-								)}
-								{live.phase === "playing" && (
-									<p className="muted">
-										{live.pending
-											? "Đang lưu mẫu đo…"
-											: "Đang phát mẫu mô phỏng."}
-									</p>
-								)}
-								{live.phase === "ready" && (
-									<p className="muted">
-										Đã phát hết mẫu. Hoàn tất để xem tổng kết từ máy chủ.
-									</p>
-								)}
-								{live.phase === "verified" && (
-									<p className="muted">
-										Đã kiểm tra mẫu trên máy chủ. Bạn có thể hoàn tất phần đã
-										lưu.
-									</p>
-								)}
-								{live.phase === "finishing" && (
-									<p role="status" className="muted">
-										Đang xác nhận dữ liệu đã lưu…
-									</p>
-								)}
-								{live.phase === "recover" && (
-									<>
-										<p className="muted">
-											Kiểm tra phiên #{live.recoveryId} để xác nhận các mẫu đã
-											lưu trước khi hoàn tất.
-										</p>
-										<Button onClick={() => void live.verify()}>
-											Kiểm tra phiên đã lưu
-										</Button>
-									</>
-								)}
-								{live.phase === "uncertain" && (
-									<>
-										<p className="muted">
-											Máy chủ có thể đã tạo phiên. Kiểm tra lịch sử trước khi
-											bắt đầu phiên khác.
-										</p>
-										<Button variant="outline" asChild>
-											<Link href="/sessions">Kiểm tra lịch sử</Link>
-										</Button>
-										<Button variant="ghost" onClick={live.reset}>
-											Tôi đã kiểm tra
-										</Button>
-									</>
-								)}
-								{session?.measurement_source === "mock" &&
-									["playing", "ready", "verified"].includes(live.phase) && (
-										<Button onClick={() => void live.complete()}>
-											<Square size={15} />{" "}
-											{live.phase === "playing"
-												? "Dừng và hoàn tất"
-												: "Hoàn tất phiên"}
-										</Button>
-									)}
-								{advanced && session && (
-									<Link className="text-link" href={`/sessions/${session.id}`}>
-										Xem phiên đã lưu <ArrowUpRight size={16} />
-									</Link>
-								)}
-								{["done", "closed", "recover", "verified"].includes(
-									live.phase,
-								) && (
-									<Button variant="ghost" onClick={live.reset}>
-										Về thiết lập phiên
-									</Button>
-								)}
-							</div>
+							<div className="live-controls-body">{controls}</div>
 						</section>
 					</div>
 				)}
@@ -442,6 +571,7 @@ export function Live({
 							</div>
 						</div>
 						<SummaryMetrics session={session} measurementMs={measurementMs} />
+						<Assessment session={session} />
 						<Link
 							className="text-link panel-footer"
 							href={`/sessions/${session.id}`}

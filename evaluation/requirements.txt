@@ -1,0 +1,8 @@
+# Môi trường eval riêng, tách khỏi backend. Bản torch CUDA: thêm
+# --extra-index-url https://download.pytorch.org/whl/cu124
+torch==2.5.1
+torchvision==0.20.1
+transformers>=4.48,<5
+mediapipe==1.5.0
+scipy
+pytest

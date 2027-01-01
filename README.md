@@ -25,7 +25,7 @@ Dương và Huy chịu trách nhiệm chính cho MVP và các mốc bàn giao. V
 
 Nhóm đã nhận tài liệu khảo sát và tài liệu nghiệp vụ từ ban tổ chức. Tài liệu cung cấp bối cảnh quy trình thực tế, ranh giới hệ thống, yêu cầu bảo mật, quy tắc nghiệp vụ và các tình huống giả lập để tham khảo. Việc nhận tài liệu không cấp quyền truy cập số liệu đo của bệnh nhân thật.
 
-[Hồ sơ demo và phép đo mô phỏng](datasets/README.md) là dữ liệu giả lập. Số đo do AI tính từ khung hình webcam là nguồn `camera`. Chế độ camera hiện chỉ xem trước ở giai đoạn 5A.
+[Hồ sơ demo và phép đo mô phỏng](datasets/README.md) là dữ liệu giả lập. Chế độ camera dùng MediaPipe Pose Landmarker Full trong trình duyệt để đo khuỷu và vai, lưu mẫu nguồn `camera` và mở lại phiên đã lưu. Khung hình webcam chỉ được xử lý tại trình duyệt. Phiên hoàn tất có thể xuất CSV.
 
 ## Cấu trúc
 
@@ -34,7 +34,8 @@ frontend/    # Next.js App Router, TypeScript, Tailwind CSS
 backend/     # FastAPI, SQLAlchemy, SQLite và kiểm thử backend
 ai_engine/   # Điểm tích hợp AI Engine của Huy
 datasets/    # Dữ liệu giả lập, có nhãn
-scripts/     # Công cụ sinh dữ liệu
+scripts/     # Công cụ tải và kiểm tra weights, dataset benchmark
+weights/     # Weights đã tải, không commit (xem docs/BENCHMARK_DATA.md)
 evaluation/  # Benchmark
 tests/       # Dành cho kiểm thử tích hợp
 docs/        # Tài liệu, gồm hợp đồng đo lường dự kiến
@@ -56,7 +57,7 @@ py -3.13 -m venv .venv
 
 Kiểm tra API tại `http://localhost:8000/docs` hoặc chạy `curl.exe -fsS http://localhost:8000/health`. Kết quả mong đợi là HTTP 200 và `{"status":"ok"}`.
 
-Backend tạo các bảng SQLite còn thiếu khi khởi động bằng SQLAlchemy `create_all`. Lệnh chạy Uvicorn ở trên cũng là bước khởi tạo, áp dụng được cho tệp SQLite rỗng từ giai đoạn 1. Không cần chạy lệnh migration riêng. Khi cần đổi cấu trúc bảng đã tồn tại, dự án sẽ bổ sung migration có phiên bản.
+Backend tạo các bảng SQLite còn thiếu và tự nâng cấp SQLite phiên bản 0 lên 1 khi khởi động. Nâng cấp bổ sung cột đánh giá, tính lại bản tổng kết từ mẫu đã lưu và giữ các bản ghi hiện có. Dùng cùng tệp SQLite hoặc volume qua các lần khởi động.
 
 `PHYSIOLENS_SQLITE_PATH` trong `.env` mặc định trỏ đến `backend/data/physiolens.sqlite3`. Đường dẫn tương đối tính từ `backend/`. Biến môi trường của tiến trình được ưu tiên. SQLite bật khóa ngoại trên từng kết nối và mỗi yêu cầu API dùng một SQLAlchemy session.
 
@@ -84,6 +85,20 @@ docker compose ps
 
 Frontend và API dùng cùng địa chỉ như khi chạy local. Thêm `--watch` vào lệnh `docker compose up --build` để đồng bộ các thư mục mã nguồn, ảnh frontend và backend khi phát triển. SQLite dùng volume `sqlite-data`. Dừng bằng `docker compose down` để giữ tệp SQLite cho lần chạy sau.
 
+## Triển khai trên Vercel
+
+Frontend chạy trên Vercel. API và SQLite chạy trên một máy Linux, nối với Vercel qua Cloudflare quick tunnel vì Vercel không giữ file SQLite giữa các lần chạy. Cần `cloudflared`, `tmux`, Node.js và môi trường `backend/.venv`.
+
+```bash
+cd frontend && npx vercel login && npx vercel link && cd ..   # chỉ lần đầu
+scripts/deploy.sh deploy   # chạy API, mở tunnel, sao lưu SQLite, deploy production
+scripts/deploy.sh status   # kiểm tra API, tunnel và website
+```
+
+- Website hỏi tên `physiolens` và mật khẩu chung (`PHYSIOLENS_SITE_PASSWORD`). API chỉ nhận yêu cầu có khóa `PHYSIOLENS_API_KEY`, do `frontend/proxy.ts` gắn ở phía server. Script tạo hai giá trị này trong `~/.local/state/physiolens/`. Không đưa chúng vào repository.
+- Website chỉ có dữ liệu khi máy chạy API và tunnel còn hoạt động. Tunnel mở lại sẽ có URL mới, nên cần chạy lại `scripts/deploy.sh deploy`.
+- Mọi người dùng chung một mật khẩu. Tài khoản theo vai trò và danh tính người duyệt cần được triển khai trước khi dùng dữ liệu bệnh nhân. Chỉ dùng hồ sơ demo giả lập. `/health` trên API công khai chỉ trả trạng thái. Dữ liệu, CSV và OpenAPI cần khóa khi bật xác thực tại backend. Local và Compose mặc định lắng nghe loopback.
+
 ## API giai đoạn 2
 
 Frontend gọi `/api/v1` trên cùng origin. API trực tiếp ở `http://localhost:8000/api/v1` và Swagger ở `http://localhost:8000/docs`. Các client gọi API trực tiếp từ trình duyệt dùng danh sách origin trong `PHYSIOLENS_CORS_ORIGINS` nếu cần.
@@ -99,6 +114,10 @@ Frontend gọi `/api/v1` trên cùng origin. API trực tiếp ở `http://local
 | GET | `/api/v1/sessions/{session_id}` |
 | PATCH | `/api/v1/sessions/{session_id}/complete` |
 | GET, POST | `/api/v1/sessions/{session_id}/measurements` |
+| POST | `/api/v1/sessions/{session_id}/measurements/batch` (1–100 mẫu, lưu tất cả hoặc không mẫu nào) |
+| GET | `/api/v1/sessions/{session_id}/export.csv` (phiên hoàn tất) |
+| POST | `/api/v1/sessions/{session_id}/safety-events` (dừng khẩn) |
+| POST | `/api/v1/sessions/{session_id}/reviews` (bác sĩ duyệt) |
 | GET | `/api/v1/dashboard/counts` (số lượng hồ sơ, động tác, phiên, phiên hoàn tất và mẫu) |
 | POST | `/api/v1/mock/measurements` (mẫu mô phỏng, không ghi SQLite) |
 
@@ -144,13 +163,13 @@ Gọi PATCH `/sessions/1/complete` với `{}` hoặc không gửi body để k�
 
 Khi nhập phiên giả lập trong quá khứ, gửi `started_at` khi tạo phiên và `ended_at` khi hoàn tất. `timestamp_ms` lớn nhất phải nằm trong thời lượng phiên, kể cả khi phép đo cuối không hợp lệ. Khi gửi phép đo không hợp lệ, đặt `angle_deg` thành `null` hoặc bỏ trường này và gửi `invalid_reason`.
 
-SQLite lưu hồ sơ, danh mục động tác khuỷu tay, phiên tập và phép đo. Hồ sơ luôn giả lập. Nguồn `mock` hoặc `camera` của phiên xác định cờ giả lập cho phiên và phép đo. Xem quan hệ, công thức ROM và cách ánh xạ sự kiện AI trong [thiết kế cơ sở dữ liệu](docs/database-schema.md) và [hợp đồng đo lường](docs/ai-measurement-contract.md).
+SQLite lưu hồ sơ, danh mục động tác vai và khuỷu tay, phiên tập và phép đo. Hồ sơ luôn giả lập. Nguồn `mock` hoặc `camera` của phiên xác định cờ giả lập cho phiên và phép đo. Xem quan hệ, công thức ROM và cách ánh xạ sự kiện AI trong [thiết kế cơ sở dữ liệu](docs/database-schema.md) và [hợp đồng đo lường](docs/ai-measurement-contract.md).
 
-Tích hợp AI Engine, xuất CSV và xác thực thuộc phạm vi các giai đoạn sau.
+Mở chi tiết phiên đã hoàn tất và chọn **Xuất CSV**. Tệp UTF-8 có BOM chứa thời điểm đo theo mili giây từ đầu phiên, thông tin động tác, bên đo, nguồn đo, ROM từng mẫu, số lần lặp tích lũy, độ tin cậy và bù trừ nếu có. Góc lỗi để trống. Số đo giữ độ chính xác đã lưu và tệp có cờ giả lập ở cả cấp phiên lẫn cấp mẫu.
 
 ## Dữ liệu giả lập và mock giai đoạn 3
 
-Seed mặc định tạo 15 hồ sơ hư cấu, hai động tác khuỷu tay và 240 phiên đã hoàn tất trong 28 ngày trước mốc UTC cố định `2026-12-28`. Ngày tham chiếu có thể thay đổi qua `--reference-date` và phải từ ngày UTC hiện tại trở về trước. Mỗi phiên có 61–101 phép đo. JSON đầu ra cho biết số bản ghi, mã lô, lô vừa được tạo hay đã tồn tại và `first_patient_id` để chạy demo. Chạy lại cùng cấu hình sẽ giữ nguyên lô. Đổi cấu hình tạo một lô riêng và giữ các lô đã có.
+Seed mặc định tạo 15 hồ sơ hư cấu, bốn động tác (hai của khuỷu tay, hai của vai) và 240 phiên khuỷu tay đã hoàn tất trong 28 ngày trước mốc UTC cố định `2026-12-28`. Ngày tham chiếu có thể thay đổi qua `--reference-date` và phải từ ngày UTC hiện tại trở về trước. Mỗi phiên có 61–101 phép đo. JSON đầu ra cho biết số bản ghi, mã lô, lô vừa được tạo hay đã tồn tại và `first_patient_id` để chạy demo. Chạy lại cùng cấu hình sẽ giữ nguyên lô. Đổi cấu hình tạo một lô riêng và giữ các lô đã có.
 
 **PowerShell local.** Chạy từ `backend/` với môi trường Python đã cài như hướng dẫn ở trên. Seed có thể tự khởi tạo SQLite. Khởi động Uvicorn trong terminal khác trước bước demo, dùng cùng `PHYSIOLENS_SQLITE_PATH`.
 
@@ -189,9 +208,10 @@ Mở `http://localhost:3000`. Từ **Tổng quan**, mở **Hồ sơ bệnh nhân
 | `/` | Số liệu tổng quan và các phiên gần đây |
 | `/patients` | Tìm, lọc, sắp xếp và tạo hồ sơ |
 | `/patients/[id]` | Tiến trình theo động tác, bên đo và nguồn đo |
-| `/sessions/new` | Phiên mô phỏng và xem trước camera trực tiếp |
+| `/sessions/new` | Phiên mô phỏng và phiên đo bằng camera |
 | `/sessions` | Lịch sử phiên với bộ lọc theo ngày Việt Nam |
-| `/sessions/[id]` | Tổng kết đã lưu và dòng thời gian mẫu |
+| `/sessions/[id]` | Tổng kết đã lưu, bản nháp đánh giá, phần bác sĩ duyệt và dòng thời gian mẫu |
+| `/reviews` | Các phiên chờ bác sĩ xác nhận, cảnh báo an toàn đứng trước |
 
 Nếu rời màn hình hoặc mất kết nối, mở phiên đang diễn ra từ lịch sử để kiểm tra trạng thái trên máy chủ rồi hoàn tất phần đã lưu. Phiên camera đã có trong SQLite có thể được xem trong lịch sử. Bộ lọc lịch sử chạy trên dữ liệu phiên đã tải, phù hợp quy mô demo. Các bảng phân trang 10 dòng.
 
@@ -201,7 +221,7 @@ Chọn **Mở rộng màn hình** để trình chiếu. Trình duyệt dùng ch�
 
 ### Bộ dữ liệu trình diễn độc lập
 
-Mở một cửa sổ PowerShell riêng ở thư mục gốc. Dự án Compose `physiolens-demo` tạo volume riêng và dùng các cổng khác với môi trường phát triển. Lần seed đầu trên volume mới tạo 15 hồ sơ, 2 động tác, 240 phiên và 19.480 mẫu giả lập. Các phiên tạo trong buổi demo sẽ tiếp tục nằm trên volume này.
+Mở một cửa sổ PowerShell riêng ở thư mục gốc. Dự án Compose `physiolens-demo` tạo volume riêng và dùng các cổng khác với môi trường phát triển. Lần seed đầu trên volume mới tạo 15 hồ sơ, 4 động tác, 240 phiên và 19.480 mẫu giả lập. Các phiên tạo trong buổi demo sẽ tiếp tục nằm trên volume này.
 
 ```powershell
 $env:PHYSIOLENS_FRONTEND_PORT = '3001'
@@ -217,15 +237,25 @@ Mở `http://localhost:3001`. Dừng bằng `docker compose -p physiolens-demo s
 
 Xem [thiết kế và luồng dữ liệu dashboard](docs/frontend-dashboard.md).
 
-## Xem trước camera giai đoạn 5A
+## Đo bằng camera
 
 Chạy local hoặc Docker Compose như trên và mở `http://localhost:3000/sessions/new`. Tại **Nguồn đo**, chọn **Camera trực tiếp**. Chọn thiết bị hoặc giữ **Camera mặc định**, bấm **Bật camera** và cấp quyền khi trình duyệt hỏi. Danh sách và tên camera có thể đầy đủ hơn sau khi cấp quyền. Việc chọn thiết bị khi đang xem sẽ tắt luồng cũ và mở camera vừa chọn.
 
 Camera cần ngữ cảnh an toàn. Dùng `localhost` khi chạy trên cùng máy hoặc HTTPS khi truy cập từ thiết bị khác. Nếu từ chối quyền, bật lại quyền camera của trang trong trình duyệt rồi bấm **Thử lại camera**. Nếu camera bận hoặc bị ngắt, đóng ứng dụng đang sử dụng thiết bị, kết nối lại hoặc chọn camera khác rồi thử lại.
 
-**Tắt camera**, đổi về **Mô phỏng** hoặc rời trang sẽ giải phóng luồng. Trang chỉ yêu cầu video, không yêu cầu micrô, ghi hình, lưu khung hình hay gửi video đi. Chế độ camera chỉ xem trước. Góc, ROM, số lần lặp và độ tin cậy hiện `—` cho đến khi tích hợp AI. Xem camera không tạo phiên hay phép đo. Trong phiên mô phỏng, hoàn tất hoặc xử lý khôi phục rồi về thiết lập phiên để đổi nguồn.
+Khi camera chạy, trang tải bộ nhận diện MediaPipe Pose Landmarker Full (khoảng 23 MB, phục vụ từ chính máy chủ frontend). Chọn bệnh nhân, động tác và bên đo rồi bấm **Bắt đầu đo**. Bên đo là tay trái hoặc phải của người tập. Quay tay đang đo về phía camera và giữ vai, khuỷu, cổ tay trong khung. Khi tay bị che, trang ghi mẫu mất theo dõi và không đoán góc. Bấm **Dừng và hoàn tất** để lưu tổng kết.
 
-Để kiểm tra với webcam thật, bật camera và xác nhận hình ảnh chuyển động, đổi camera nếu có thiết bị thứ hai, rồi tắt hoặc rời trang để kiểm tra chỉ báo camera của trình duyệt. Bộ kiểm thử Playwright dùng video giả lập của Chromium và mô phỏng lỗi thiết bị. Xem [vòng đời camera](docs/frontend-dashboard.md) và [bàn giao Phase 5B](docs/ai-measurement-contract.md).
+Với khuỷu, góc là 0° khi tay duỗi thẳng. Với vai, góc là 0° khi tay xuôi theo thân. Gấp vai cần đứng nghiêng, dạng vai cần đứng đối diện camera. Khi nghiêng thân, nhún vai hoặc ưỡn lưng, góc đó không tính vào ROM. Một lần lặp được tính khi tay đi qua cả hai ngưỡng 40° và 80° rồi trở về. Góc tính trên ảnh 2D nên phụ thuộc hướng đặt camera, chưa được đối chiếu với thiết bị đo chuẩn và không dùng để chẩn đoán.
+
+Video được xử lý trong trình duyệt, không ghi hình và không gửi đi. SQLite chỉ nhận góc, ROM, số lần lặp và trạng thái theo dõi. MediaPipe mặc định gửi số liệu sử dụng thư viện về Google. Header `Content-Security-Policy` trong `frontend/next.config.ts` chặn việc này, nên cần giữ header khi triển khai. **Tắt camera**, đổi về **Mô phỏng** hoặc rời trang sẽ giải phóng luồng.
+
+Có thể đặt giới hạn an toàn trước khi đo. Phiên tự dừng khi góc vượt giới hạn, hoặc khi bấm **Báo đau – dừng ngay**. Kết quả là bản nháp chờ bác sĩ duyệt. Xem [luật nghiệp vụ](docs/clinical-rules.md).
+
+Trang hiển thị tốc độ xử lý và cảnh báo khi dưới 5 khung/giây, vì số lần lặp có thể bị đếm thiếu. Nên bật tăng tốc phần cứng của trình duyệt. Nếu không có GPU, bộ nhận diện chạy bằng CPU.
+
+`npm run dev` và `npm run build` tự chép runtime vào `frontend/public/mediapipe` và lấy model từ `weights/`. Nếu chưa có model, lệnh tải 9 MB từ Google và kiểm tra SHA-256. RTMPose và ViTPose chỉ dùng trong [evaluation](evaluation/README.md), không chạy trong ứng dụng.
+
+Bộ kiểm thử Playwright dùng video giả lập của Chromium. Để kiểm tra góc và số lần lặp với người, xem lệnh ở đầu `frontend/e2e/pose-video.spec.ts`. Xem thêm [luồng xử lý camera](docs/frontend-dashboard.md) và [hợp đồng đo lường](docs/ai-measurement-contract.md).
 
 ## Kiểm tra
 
@@ -251,7 +281,7 @@ Từ `backend/`, dùng môi trường đã cài `requirements-dev.txt`. Pytest t
 
 ## Tiến độ và mốc MVP
 
-Repository đã có API và SQLite, dữ liệu giả lập, luồng ghi phiên mô phỏng, dashboard, lịch sử và xem trước webcam (giai đoạn 5A). API chấp nhận dữ liệu phiên có nguồn camera, còn giao diện camera hiện chỉ phát video xem trước. Adapter chạy thật, xử lý khung hình, ghi phiên từ webcam và xuất CSV vẫn đang chờ triển khai.
+Phase 5B đã có bộ nhận diện chạy trong Worker, ghi phiên camera theo lô, tính tổng kết từ SQLite, hàng đợi duyệt kết quả và xuất CSV. Xem [kết quả QA và checklist webcam](docs/phase-5b-qa.md). Quy tắc đánh giá là [đề xuất cần khoa xác nhận](docs/clinical-rules.md). Huy phụ trách benchmark MediaPipe, RTMPose và ViTPose trên dữ liệu đối chiếu, với điều kiện và kết quả từng mô hình được ghi riêng.
 
 | Mốc mục tiêu | Dương | Huy |
 |---|---|---|

@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, String
+from sqlalchemy import DDL, JSON, CheckConstraint, ForeignKey, Index, String, event
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -38,7 +38,7 @@ class Exercise(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     exercise_code: Mapped[str] = mapped_column(String(64), unique=True)
     name: Mapped[str] = mapped_column(String(120))
-    joint: Mapped[str] = mapped_column(String(5))
+    joint: Mapped[str] = mapped_column(String(8))
     movement_type: Mapped[str] = mapped_column(String(9))
     description: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
@@ -74,12 +74,36 @@ class RehabilitationSession(Base):
     max_angle_deg: Mapped[float | None]
     rom_deg: Mapped[float | None]
     is_synthetic: Mapped[bool]
+    # Columns from here to rule_version were added in schema version 1, all nullable.
+    measure_type: Mapped[str | None] = mapped_column(String(7))
+    safety_limit_deg: Mapped[float | None]
+    # None means that nobody recorded an answer. It must not be shown as "no pain".
+    pain_reported: Mapped[bool | None]
+    confidence_score: Mapped[float | None]
+    compensation_detected: Mapped[list[str] | None] = mapped_column(
+        JSON(none_as_null=True)
+    )
+    compensated_repetitions: Mapped[int | None]
+    assessed_angle_deg: Mapped[float | None]
+    classification: Mapped[str | None] = mapped_column(String(9))
+    review_reasons: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
+    rule_version: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(default=utc_now, onupdate=utc_now)
 
     patient: Mapped[Patient] = relationship(back_populates="sessions")
     exercise: Mapped[Exercise] = relationship(back_populates="sessions")
     measurements: Mapped[list["Measurement"]] = relationship(back_populates="session")
+    safety_events: Mapped[list["SafetyEvent"]] = relationship(
+        lazy="selectin", order_by="SafetyEvent.id"
+    )
+    reviews: Mapped[list["DoctorReview"]] = relationship(
+        lazy="selectin", order_by="DoctorReview.id"
+    )
+
+    @property
+    def needs_review(self) -> bool:
+        return bool(self.review_reasons or self.safety_events) and not self.reviews
 
 
 class Measurement(Base):
@@ -97,6 +121,54 @@ class Measurement(Base):
     measurement_valid: Mapped[bool]
     invalid_reason: Mapped[str | None] = mapped_column(String(256))
     is_synthetic: Mapped[bool]
+    confidence: Mapped[float | None]
+    trunk_lean_deg: Mapped[float | None]
+    plane_offset_deg: Mapped[float | None]
+    compensation: Mapped[str | None] = mapped_column(String(13))
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
 
     session: Mapped[RehabilitationSession] = relationship(back_populates="measurements")
+
+
+class SafetyEvent(Base):
+    """An emergency stop that the doctor must see. At most one per kind and session."""
+
+    __tablename__ = "safety_events"
+    __table_args__ = (Index("ux_safety_events", "session_id", "kind", unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("rehabilitation_sessions.id"))
+    kind: Mapped[str] = mapped_column(String(14))
+    angle_deg: Mapped[float | None]
+    timestamp_ms: Mapped[int | None]
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
+class DoctorReview(Base):
+    """Append-only. The draft values are copied so that they stay on record."""
+
+    __tablename__ = "doctor_reviews"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[int] = mapped_column(
+        ForeignKey("rehabilitation_sessions.id"), index=True
+    )
+    decision: Mapped[str] = mapped_column(String(14))
+    override_reason: Mapped[str | None] = mapped_column(String(256))
+    original_angle_deg: Mapped[float | None]
+    original_classification: Mapped[str | None] = mapped_column(String(9))
+    final_angle_deg: Mapped[float | None]
+    final_classification: Mapped[str | None] = mapped_column(String(9))
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+
+for _action in ("UPDATE", "DELETE"):
+    event.listen(
+        DoctorReview.__table__,
+        "after_create",
+        DDL(
+            f"CREATE TRIGGER doctor_reviews_no_{_action.lower()} "
+            f"BEFORE {_action} ON doctor_reviews "
+            "BEGIN SELECT RAISE(ABORT, 'doctor_reviews is append-only'); END"
+        ),
+    )
