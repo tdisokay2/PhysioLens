@@ -131,8 +131,17 @@ def test_case_01_normal_shoulder_is_not_queued(measure: Measure) -> None:
 
 def test_case_02_buffer_goes_to_the_doctor(measure: Measure) -> None:
     result = measure(
-        "shoulder_flexion", sample(160.2, confidence=0.91, compensation="none")
+        "shoulder_flexion",
+        sample(
+            160.2,
+            confidence=0.91,
+            compensation="none",
+            trunk_lean_deg=4,
+            plane_offset_deg=6,
+        ),
+        side="left",
     )
+    assert result["side"] == "left"
     assert result["classification"] == "suspected"
     assert result["review_reasons"] == ["near_threshold"]
     assert result["needs_review"] is True
@@ -158,6 +167,14 @@ def test_case_03_compensated_angle_never_becomes_the_result(measure: Measure) ->
     assert only["assessed_angle_deg"] is None and only["classification"] is None
     assert only["review_reasons"] == ["compensation", "no_valid_angle"]
 
+    clean = measure(
+        "shoulder_abduction",
+        sample(152, **lean),
+        sample(135.5, timestamp_ms=500, confidence=0.89, compensation="none"),
+    )
+    assert clean["assessed_angle_deg"] == 135.5
+    assert clean["needs_review"] is True
+
 
 @pytest.mark.parametrize(
     "quality",
@@ -172,6 +189,27 @@ def test_case_04_poor_conditions_are_refused(client: TestClient, quality: dict) 
     url = f"{start(client, 'shoulder_flexion')}/measurements"
     assert client.post(url, json=sample(105, **quality)).status_code == 422
     assert client.post(url, json=sample(None, **quality)).status_code == 201
+
+
+def test_case_04_unsupported_knee_and_combined_quality_failure(
+    client: TestClient,
+) -> None:
+    knee = {
+        "exercise_code": "knee_flexion",
+        "name": "Synthetic knee flexion",
+        "joint": "knee",
+        "movement_type": "flexion",
+    }
+    assert client.post(f"{API}/exercises", json=knee).status_code == 422
+    url = start(client, "shoulder_flexion", side="left")
+    poor = {"confidence": 0.42, "plane_offset_deg": 28}
+    assert (
+        client.post(f"{url}/measurements", json=sample(105, **poor)).status_code == 422
+    )
+    rejected = client.post(f"{url}/measurements", json=sample(None, **poor))
+    assert rejected.status_code == 201 and rejected.json()["angle_deg"] is None
+    result = client.patch(f"{url}/complete").json()
+    assert result["assessed_angle_deg"] is None and result["needs_review"] is True
 
 
 def test_case_05_extension_deficit(measure: Measure) -> None:
@@ -194,14 +232,49 @@ def test_case_06_pain_and_limit_stop_reach_the_doctor(client: TestClient) -> Non
     event = {"kind": "pain", "angle_deg": 146, "timestamp_ms": 0}
     first = client.post(f"{url}/safety-events", json=event)
     assert first.status_code == 200
+    assert first.json()["status"] == "in_progress"
+    assert first.json()["needs_review"] is True
+    assert first.json()["review_reasons"] == ["limit_exceeded", "pain"]
     # A retry after a lost reply does not duplicate the alert.
     assert client.post(f"{url}/safety-events", json=event).json() == first.json()
     result = client.patch(f"{url}/complete", json={"pain_reported": False}).json()
     assert result["pain_reported"] is True
-    # The server derives the limit alert even if the browser failed to send it.
+    # Both reasons survive completion, in its canonical review order.
     assert [e["kind"] for e in result["safety_events"]] == ["pain", "limit_exceeded"]
     assert result["review_reasons"] == ["pain", "limit_exceeded"]
     assert client.post(f"{url}/safety-events", json=event).status_code == 409
+
+
+def test_case_06_alert_survives_without_a_saved_measurement(client: TestClient) -> None:
+    url = start(client, "shoulder_flexion", safety_limit_deg=140)
+    alert = client.post(
+        f"{url}/safety-events",
+        json={"kind": "pain", "angle_deg": 146, "timestamp_ms": 10},
+    ).json()
+    assert alert["needs_review"] is True
+    assert [
+        (event["kind"], event["timestamp_ms"]) for event in alert["safety_events"]
+    ] == [
+        ("pain", 10),
+        ("limit_exceeded", 10),
+    ]
+    assert client.get(f"{url}/measurements").json() == []
+    result = client.patch(f"{url}/complete").json()
+    assert result["review_reasons"] == ["pain", "limit_exceeded", "no_valid_angle"]
+    assert result["assessed_angle_deg"] is None
+
+
+def test_pain_reported_at_completion_still_creates_an_alert(measure: Measure) -> None:
+    result = measure(
+        "elbow_flexion", sample(150, confidence=0.9), complete={"pain_reported": True}
+    )
+    assert result["needs_review"] is True
+    (event,) = result["safety_events"]
+    assert (event["kind"], event["angle_deg"], event["timestamp_ms"]) == (
+        "pain",
+        None,
+        None,
+    )
 
 
 def test_low_average_confidence_is_queued(measure: Measure) -> None:
@@ -244,6 +317,9 @@ def test_doctor_review_keeps_the_draft_and_cannot_be_rewritten(
         138,
         "normal",
     )
+    export = client.get(f"{API}/sessions/{draft['id']}/export.csv")
+    assert export.status_code == 200
+    assert ",reviewed," in export.text
     assert len(client.post(url, json={"decision": "accept"}).json()["reviews"]) == 2
 
     for statement in (

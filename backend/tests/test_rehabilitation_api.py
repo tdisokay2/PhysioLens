@@ -403,7 +403,8 @@ def test_cancelled_session_rejects_writes(client: TestClient, session_url: str) 
     assert (
         client.post(
             f"{session_url}/measurements/batch", json={"measurements": [MEASUREMENT]}
-        ).status_code == 409
+        ).status_code
+        == 409
     )
     assert client.get(f"{session_url}/export.csv").status_code == 409
 
@@ -593,6 +594,7 @@ def test_csv_exports_persisted_samples_with_precision_and_provenance(
     assert [row["timestamp_ms"] for row in rows] == ["0", "200", "400"]
     for row in rows:
         assert row["session_id"] == str(sid)
+        assert row["assessment_status"] == "draft_pending_review"
         assert row["exercise_code"] == "csv-elbow"
         assert row["exercise"] == "'" + name.lstrip()
         assert row["side"] == "left"

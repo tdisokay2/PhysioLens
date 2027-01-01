@@ -160,7 +160,8 @@ export function SessionsTable({
 			{
 				id: "assessment",
 				header: "Đánh giá",
-				accessorFn: (row) => (row.needs_review ? 0 : row.reviews.length ? 2 : 1),
+				accessorFn: (row) =>
+					row.needs_review ? 0 : row.reviews.length ? 2 : 1,
 				cell: ({ row }) => <AssessmentBadge session={row.original} />,
 			},
 			{
@@ -185,8 +186,7 @@ export function SessionsTable({
 			},
 		];
 		if (!showReasons) return columns;
-		// The queue needs the reason in view, not the running details.
-		const hidden = ["duration", "repetitions", "status", "assessment"];
+		const hidden = ["duration", "repetitions", "assessment"];
 		const shown = columns.filter(
 			(column) =>
 				!hidden.includes(
@@ -197,7 +197,7 @@ export function SessionsTable({
 			id: "reasons",
 			header: "Lý do",
 			accessorFn: (row) =>
-				(row.review_reasons ?? [])
+				(row.review_reasons ?? row.safety_events.map((event) => event.kind))
 					.map((reason) => reviewReasonLabel[reason])
 					.join("; "),
 		});

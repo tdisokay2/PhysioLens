@@ -19,6 +19,7 @@ import {
 	exerciseLabel,
 	jointLabel,
 	measurementDuration,
+	reviewReasonLabel,
 	sideLabel,
 	vietnamTimeLabel,
 } from "@/lib/domain";
@@ -101,6 +102,18 @@ export function SessionDetail({ id }: { id: number }) {
 							measurementMs={measurementDuration(samples)}
 						/>
 						{data.status === "completed" && <Assessment session={data} />}
+						{data.status !== "completed" && data.safety_events.length > 0 && (
+							<div className="assessment-alert" data-urgent="true">
+								<div>
+									<strong>Cảnh báo an toàn</strong>
+									<ul>
+										{data.safety_events.map((event) => (
+											<li key={event.id}>{reviewReasonLabel[event.kind]}</li>
+										))}
+									</ul>
+								</div>
+							</div>
+						)}
 						<div className="session-facts">
 							<span>
 								Bắt đầu <strong>{dateTime(data.started_at)}</strong>

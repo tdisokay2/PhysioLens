@@ -218,6 +218,7 @@ def export_session(session_id: Identifier, db: Database) -> Response:
             "side",
             "measurement_source",
             "session_is_synthetic",
+            "assessment_status",
             "timestamp_ms",
             "angle_deg",
             "rom_deg",
@@ -238,6 +239,7 @@ def export_session(session_id: Identifier, db: Database) -> Response:
         session.side,
         session.measurement_source,
         str(session.is_synthetic).lower(),
+        "reviewed" if session.reviews else "draft_pending_review",
     )
     if not samples:
         csv.writerow(metadata + ("",) * 11)
@@ -273,10 +275,28 @@ def report_safety_event(
 ) -> RehabilitationSession:
     """Record an emergency stop. Repeating the same kind is safe after a lost reply."""
     session = require_open_session(db, session_id)
-    if payload.kind not in {event.kind for event in session.safety_events}:
+    kinds = {event.kind for event in session.safety_events}
+    if payload.kind not in kinds:
         session.safety_events.append(SafetyEvent(**payload.model_dump()))
+    kinds.add(payload.kind)
     if payload.kind == "pain":
         session.pain_reported = True
+    if (
+        "limit_exceeded" not in kinds
+        and session.safety_limit_deg is not None
+        and payload.angle_deg is not None
+        and payload.angle_deg > session.safety_limit_deg
+    ):
+        session.safety_events.append(
+            SafetyEvent(
+                kind="limit_exceeded",
+                angle_deg=payload.angle_deg,
+                timestamp_ms=payload.timestamp_ms,
+            )
+        )
+        kinds.add("limit_exceeded")
+    # Make alerts visible even if the client cannot finish flushing measurements.
+    session.review_reasons = sorted(kinds | set(session.review_reasons or []))
     db.commit()
     db.refresh(session)
     return session

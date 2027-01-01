@@ -1,6 +1,6 @@
 # Nghiệm thu Phase 5B
 
-Nhánh `feature/phase-5b-ai-integration-qa` bắt đầu từ `592fbe3a7f664d1a2489d7cd3b63ccfcbe2f8de7`, sau `origin/main` (`846ee0ebabdc622af1511e9a4321e14379830cc6`). Bản QA được kiểm thử dưới dạng thay đổi trong workspace. `HEAD` vẫn là commit gốc của nhánh camera vì commit cần Dương phê duyệt.
+Nhánh `feature/phase-5b-ai-integration-qa` bắt đầu từ `592fbe3a7f664d1a2489d7cd3b63ccfcbe2f8de7`, sau `origin/main` (`846ee0ebabdc622af1511e9a4321e14379830cc6`). Lượt đối chiếu bổ sung với gói khảo sát bắt đầu từ bản tích hợp `90cae900202fa4b509608572b3560fa3af067827`.
 
 ## Phạm vi đã tích hợp
 
@@ -29,7 +29,15 @@ Trên Docker Desktop Windows, `docker compose config -q`, `docker compose up --b
 
 Cặp container xác thực riêng trả 401 khi truy cập hồ sơ hoặc CSV thiếu thông tin xác thực, 200 cho health và model công khai, và 200 cho API hồ sơ qua proxy khi đăng nhập. Kiểm tra này chạy cục bộ với cấu hình xác thực triển khai và SQLite tạm.
 
-**Kết luận QA** · PASS cho tích hợp tự động. Kiểm tra webcam vật lý vẫn chờ Dương nghiệm thu và thẩm định thuật toán với dữ liệu đối chiếu vẫn thuộc Huy.
+## Đối chiếu bổ sung với gói khảo sát E08
+
+Bản cập nhật sau đối chiếu dừng phiên khi người đo báo đau từ form, đưa cảnh báo đã lưu vào hàng chờ trước khi hoàn tất, giữ hai lý do khi có bằng chứng đau và vượt giới hạn, và đưa trạng thái duyệt vào CSV. Đã truy vết sáu ca giả lập, trong đó ca 04 dùng động tác vai được hỗ trợ để kiểm tra chất lượng và kiểm tra riêng gối nằm ngoài MVP. Lệnh thoại của ca 06 vẫn mở.
+
+Lượt chạy bổ sung có **83 pytest qua, 23 unit test frontend qua và 22 Playwright qua**, cùng 0 lỗi Playwright và 1 ca video thật bỏ qua do chưa cấu hình `PHYSIOLENS_POSE_VIDEO`. Ruff, Biome, production build và Docker Compose Windows đều qua. Docker được kiểm tra lại qua health và dashboard từ proxy. Các con số trong bảng phía trên thuộc lượt tích hợp ban đầu.
+
+**Kết luận QA** · PASS cho tích hợp tự động trong phạm vi demo. Đối chiếu khảo sát còn các mục mở về webcam vật lý, lệnh thoại, thẩm định ngưỡng, câu hướng dẫn, trách nhiệm nhận cảnh báo, phân quyền và đo hiệu quả đầu–cuối. Dương nghiệm thu quy trình và Huy xác nhận thuật toán bằng dữ liệu đối chiếu. Phạm vi demo giữ hồ sơ giả lập.
+
+[Ma trận yêu cầu](survey-requirements-matrix.md) · [Phân tích khoảng cách](survey-gap-analysis.md) · [Checklist nghiệm thu khảo sát](survey-acceptance-checklist.md)
 
 ## Checklist webcam cho Dương
 

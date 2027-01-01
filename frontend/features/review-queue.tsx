@@ -7,7 +7,7 @@ import { exercisesQuery, patientsQuery, sessionsQuery } from "@/lib/queries";
 import { SessionsTable } from "./session-history";
 
 export function ReviewQueue() {
-	const sessions = useQuery(sessionsQuery());
+	const sessions = useQuery({ ...sessionsQuery(), refetchInterval: 5000 });
 	const patients = useQuery(patientsQuery());
 	const exercises = useQuery(exercisesQuery());
 	const queries = [sessions, patients, exercises];

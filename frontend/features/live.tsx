@@ -349,13 +349,13 @@ export function Live({
 				<Filter
 					name="Đau khi đo"
 					value={live.pain === undefined ? "" : String(live.pain)}
-					onChange={(event) =>
-						live.setPain(
-							event.target.value === ""
-								? undefined
-								: event.target.value === "true",
-						)
-					}
+					onChange={(event) => {
+						if (event.target.value === "true") {
+							live.stopNow("pain");
+							return;
+						}
+						live.setPain(event.target.value === "" ? undefined : false);
+					}}
 				>
 					<option value="">Chưa hỏi</option>
 					<option value="false">Không</option>

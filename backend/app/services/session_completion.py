@@ -65,6 +65,8 @@ def summarize_session(db: Session, session: RehabilitationSession) -> None:
     )
 
     kinds = {event.kind for event in session.safety_events}
+    if session.pain_reported is True and "pain" not in kinds:
+        session.safety_events.append(SafetyEvent(kind="pain"))
     limit = session.safety_limit_deg
     exceeded = limit is not None and peak is not None and peak > limit
     if exceeded and "limit_exceeded" not in kinds:

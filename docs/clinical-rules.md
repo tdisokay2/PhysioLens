@@ -28,7 +28,7 @@ Duỗi khuỷu có hai ngưỡng 1° và 10° sát nhau, nên mọi kết quả 
 
 ## Dừng khẩn
 
-Trình duyệt kiểm tra giới hạn trên từng khung hình và ngừng lấy mẫu ngay. Cảnh báo được gửi song song với phần mẫu đang chờ và được giữ lại để gửi lần nữa nếu mất kết nối. Khi hoàn tất, backend tự kiểm tra lại giới hạn. Cảnh báo hiện trong trang `/reviews`, chưa có tin nhắn hay thông báo ngoài ứng dụng.
+Trình duyệt kiểm tra giới hạn trên từng khung hình và ngừng lấy mẫu ngay khi vượt giới hạn, bấm dừng hoặc báo đau. Cảnh báo được gửi song song với phần mẫu đang chờ và được giữ lại để gửi lần nữa nếu mất kết nối. Sự kiện đã lưu hiện trong trang `/reviews` kể cả khi phiên còn mở. Nếu báo đau đi kèm góc vượt giới hạn đã đặt, server ghi cả hai sự kiện. Khi hoàn tất, backend tự kiểm tra lại giới hạn trên mẫu đã lưu. Cảnh báo hiện dùng hàng chờ trong ứng dụng.
 
 Chưa có lệnh thoại "dừng": nhận dạng giọng nói của trình duyệt có thể gửi âm thanh ra ngoài, trái với cam kết xử lý tại máy.
 

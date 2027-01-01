@@ -90,6 +90,37 @@ test("crossing the safety limit stops the session by itself", async ({
 	expect(session.max_angle_deg).toBe(session.safety_events[0].angle_deg);
 });
 
+test("reporting pain from the measurement form alerts the review queue before completion", async ({
+	page,
+}) => {
+	await setup(page);
+	const link = page.getByRole("link", { name: "Xem phiên đã lưu" });
+	const href = await link.getAttribute("href");
+	expect(href).toMatch(/^\/sessions\/\d+$/);
+	const id = href?.split("/").at(-1);
+	await page.route("**/complete", (route) => route.abort("failed"));
+	await page.getByLabel("Đau khi đo").selectOption("true");
+	await expect(page.getByText("Đã dừng vì người bệnh báo đau.")).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Kiểm tra phiên đã lưu" }),
+	).toBeVisible();
+
+	const session = await (await page.request.get(`/api/v1${href}`)).json();
+	expect(session).toMatchObject({
+		status: "in_progress",
+		pain_reported: true,
+		needs_review: true,
+		review_reasons: ["pain"],
+	});
+	await page.goto("/reviews");
+	const row = page.getByRole("row", { name: new RegExp(`#${id} `) });
+	await expect(row).toContainText("Người bệnh báo đau");
+	await row.getByRole("link", { name: `#${id}`, exact: true }).click();
+	await expect(
+		page.getByText("Cảnh báo an toàn", { exact: true }),
+	).toBeVisible();
+});
+
 test("the shoulder is offered for the camera only and a bad limit is refused", async ({
 	page,
 }) => {

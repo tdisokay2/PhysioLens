@@ -103,7 +103,7 @@ class RehabilitationSession(Base):
 
     @property
     def needs_review(self) -> bool:
-        return bool(self.review_reasons) and not self.reviews
+        return bool(self.review_reasons or self.safety_events) and not self.reviews
 
 
 class Measurement(Base):

@@ -34,10 +34,16 @@ const uncertainStart = "physiolens:uncertain-start";
 const writing = "physiolens:writing";
 // Kept until the server confirms it, so a lost connection cannot drop the alert.
 const safetyKey = (id: number) => `physiolens:safety-event:${id}`;
-async function sendSafetyEvent(id: number) {
+function pendingSafetyEvents(id: number): SafetyEventInput[] {
 	const stored = sessionStorage.getItem(safetyKey(id));
-	if (!stored) return;
-	await api.reportSafety(id, JSON.parse(stored) as SafetyEventInput);
+	if (!stored) return [];
+	const parsed = JSON.parse(stored) as SafetyEventInput | SafetyEventInput[];
+	return Array.isArray(parsed) ? parsed : [parsed];
+}
+
+async function sendSafetyEvent(id: number) {
+	for (const event of pendingSafetyEvents(id))
+		await api.reportSafety(id, event);
 	sessionStorage.removeItem(safetyKey(id));
 }
 const pendingPlayback = new Map<number, Promise<void>>();
@@ -260,12 +266,14 @@ export function useLiveSession(recover?: number) {
 			angle_deg: angle,
 			timestamp_ms: timestampMs === null ? null : Math.floor(timestampMs),
 		};
-		sessionStorage.setItem(safetyKey(id), JSON.stringify(event));
+		const pending = pendingSafetyEvents(id);
+		if (!pending.some((item) => item.kind === kind)) pending.push(event);
+		sessionStorage.setItem(safetyKey(id), JSON.stringify(pending));
 		setStopped(kind);
 		void finish(id);
 	}
 	function stopNow(kind: "pain" | "user_stop") {
-		if (!session || phase !== "playing") return;
+		if (!session || !["playing", "ready", "verified"].includes(phase)) return;
 		const last = samples.at(-1);
 		emergency(
 			session.id,
@@ -291,7 +299,7 @@ export function useLiveSession(recover?: number) {
 			stream.current?.abort();
 			// Alert first: the samples still in the queue must not delay it.
 			const [alert, playback] = await Promise.allSettled([
-				sendSafetyEvent(id),
+				sendSafetyEvent(id).then(() => refresh(id)),
 				pendingPlayback.get(id),
 			]);
 			for (const outcome of [alert, playback])
