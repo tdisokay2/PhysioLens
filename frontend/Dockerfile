@@ -12,7 +12,7 @@ COPY features ./features
 COPY lib ./lib
 COPY public ./public
 COPY scripts ./scripts
-COPY next.config.ts postcss.config.mjs tsconfig.json THIRD-PARTY-NOTICES.md ./
+COPY next.config.ts proxy.ts postcss.config.mjs tsconfig.json THIRD-PARTY-NOTICES.md ./
 
 RUN node scripts/prepare-pose.mjs
 

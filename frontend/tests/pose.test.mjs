@@ -165,16 +165,18 @@ test("recording saves in order, one at a time, and drains after stop", async () 
 	const controller = new AbortController();
 	const stored = [];
 	let running = 0;
+	let requests = 0;
 	const task = recordMeasurements(
 		source,
 		controller.signal,
-		async (sample) => {
+		async (samples) => {
+			requests++;
 			assert.equal(++running, 1);
 			await new Promise((resolve) => setTimeout(resolve, 2));
 			running--;
-			return sample;
+			return samples;
 		},
-		(sample) => stored.push(sample.timestamp_ms),
+		(samples) => stored.push(...samples.map((s) => s.timestamp_ms)),
 	);
 	for (let ms = 0; ms <= 2000; ms += 100) state.listener.frame(frame(50), ms);
 	controller.abort();
@@ -182,6 +184,8 @@ test("recording saves in order, one at a time, and drains after stop", async () 
 	assert.equal(await task, "stopped");
 	assert.equal(state.stopped, true);
 	assert.equal(stored.at(-1), 2000);
+	// Everything queued before the writer runs goes out together in one request.
+	assert.equal(requests, 1);
 	assert.deepEqual(
 		stored,
 		stored.toSorted((a, b) => a - b),
@@ -194,8 +198,8 @@ test("recording stops on a full queue, a failed write or a lost camera", async (
 	const backlog = recordMeasurements(
 		full.source,
 		new AbortController().signal,
-		async (sample) => sample,
-		(sample) => stored.push(sample),
+		async (samples) => samples,
+		(samples) => stored.push(...samples),
 		5,
 	);
 	for (let ms = 0; ms <= 4000; ms += 100)
@@ -223,7 +227,7 @@ test("recording stops on a full queue, a failed write or a lost camera", async (
 			return () => {};
 		},
 		new AbortController().signal,
-		async (sample) => sample,
+		async (samples) => samples,
 		() => {},
 	);
 	assert.equal(await lost, "ended");

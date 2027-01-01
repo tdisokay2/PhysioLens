@@ -450,5 +450,25 @@ def test_cors_and_openapi(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
     assert (
         sum(len(methods) for path, methods in paths.items() if path.startswith(API))
-        == 16
+        == 17
     )
+
+
+def test_batch_saves_every_sample_or_none(client: TestClient, session_url: str) -> None:
+    url = f"{session_url}/measurements"
+    samples = [{**MEASUREMENT, "timestamp_ms": ms} for ms in (0, 200, 400)]
+    saved = client.post(f"{url}/batch", json={"measurements": samples})
+    assert saved.status_code == 201
+    assert saved.json() == client.get(url).json()
+    assert [item["timestamp_ms"] for item in saved.json()] == [0, 200, 400]
+
+    other_source = {**samples[0], "is_synthetic": not samples[0]["is_synthetic"]}
+    invalid = {**samples[0], "angle_deg": None}
+    for body in ([samples[0], other_source], [samples[0], invalid], [], samples * 34):
+        response = client.post(f"{url}/batch", json={"measurements": body})
+        assert response.status_code == 422
+    assert len(client.get(url).json()) == 3
+
+    client.patch(f"{session_url}/complete")
+    closed = client.post(f"{url}/batch", json={"measurements": samples})
+    assert closed.status_code == 409

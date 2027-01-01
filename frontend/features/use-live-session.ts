@@ -6,7 +6,6 @@ import { ApiError, api } from "@/lib/api";
 import { type FrameSource, recordMeasurements } from "@/lib/camera-recording";
 import type {
 	Measurement,
-	MeasurementInput,
 	SafetyEventInput,
 	SafetyKind,
 	Session,
@@ -141,17 +140,18 @@ export function useLiveSession(recover?: number) {
 				if (limit !== null && angle !== null && angle > limit)
 					emergency(id, "limit_exceeded", angle, timestampMs);
 			};
-			const save = async (sample: MeasurementInput) => {
+			const save = async <T>(write: () => Promise<T>) => {
 				if (mounted.current) setPending(true);
 				try {
-					return await api.save(id, sample);
+					return await write();
 				} finally {
 					if (mounted.current) setPending(false);
 				}
 			};
-			const saved = (sample: Measurement) => {
-				if (mounted.current) setSamples((list) => [...list, sample]);
-				guard(sample.angle_deg, sample.timestamp_ms);
+			const saved = (added: Measurement[]) => {
+				if (mounted.current) setSamples((list) => [...list, ...added]);
+				for (const sample of added)
+					guard(sample.angle_deg, sample.timestamp_ms);
 			};
 			task =
 				input.measurement_source === "camera" && frames
@@ -166,13 +166,18 @@ export function useLiveSession(recover?: number) {
 									},
 								}),
 							controller.signal,
-							save,
+							(batch) => save(() => api.saveAll(id, batch)),
 							saved,
 						).then((reason) => {
 							if (mounted.current && reason !== "stopped")
 								setNotice(recordingNotice[reason]);
 						})
-					: playMeasurements(events, controller.signal, save, saved);
+					: playMeasurements(
+							events,
+							controller.signal,
+							(sample) => save(() => api.save(id, sample)),
+							(sample) => saved([sample]),
+						);
 			pendingPlayback.set(id, task);
 			await task;
 			if (mounted.current && !controller.signal.aborted) setPhase("ready");

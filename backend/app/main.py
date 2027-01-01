@@ -1,8 +1,9 @@
-from collections.abc import AsyncIterator
+import secrets
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -21,12 +22,29 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             connection.exec_driver_sql("BEGIN IMMEDIATE")
             initialize_schema(connection)
         app.state.engine = engine
+        app.state.api_key = Settings().api_key
         yield
     finally:
         engine.dispose()
 
 
 app = FastAPI(title="PhysioLens API", version="0.1.0", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def require_api_key(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    expected = request.app.state.api_key
+    if expected is not None and request.url.path != "/health":
+        given = request.headers.get("x-physiolens-key", "")
+        if not secrets.compare_digest(
+            given.encode(), expected.get_secret_value().encode()
+        ):
+            return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
+    return await call_next(request)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=Settings().cors_origins,

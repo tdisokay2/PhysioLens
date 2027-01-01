@@ -14,6 +14,11 @@ const config: NextConfig = {
 					{ key: "Content-Security-Policy", value: "connect-src 'self'" },
 				],
 			},
+			{
+				// About 20 MB in total: keep it in the browser for a day.
+				source: "/mediapipe/:path*",
+				headers: [{ key: "Cache-Control", value: "public, max-age=86400" }],
+			},
 		];
 	},
 	async rewrites() {

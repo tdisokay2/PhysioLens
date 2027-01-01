@@ -85,6 +85,20 @@ docker compose ps
 
 Frontend và API dùng cùng địa chỉ như khi chạy local. Thêm `--watch` vào lệnh `docker compose up --build` để đồng bộ các thư mục mã nguồn, ảnh frontend và backend khi phát triển. SQLite dùng volume `sqlite-data`. Dừng bằng `docker compose down` để giữ tệp SQLite cho lần chạy sau.
 
+## Triển khai trên Vercel
+
+Frontend chạy trên Vercel. API và SQLite chạy trên một máy Linux, nối với Vercel qua Cloudflare quick tunnel vì Vercel không giữ file SQLite giữa các lần chạy. Cần `cloudflared`, `tmux`, Node.js và môi trường `backend/.venv`.
+
+```bash
+cd frontend && npx vercel login && npx vercel link && cd ..   # chỉ lần đầu
+scripts/deploy.sh deploy   # chạy API, mở tunnel, sao lưu SQLite, deploy production
+scripts/deploy.sh status   # kiểm tra API, tunnel và website
+```
+
+- Website hỏi tên `physiolens` và mật khẩu chung (`PHYSIOLENS_SITE_PASSWORD`). API chỉ nhận yêu cầu có khóa `PHYSIOLENS_API_KEY`, do `frontend/proxy.ts` gắn ở phía server. Script tạo hai giá trị này trong `~/.local/state/physiolens/`. Không đưa chúng vào repository.
+- Website chỉ có dữ liệu khi máy chạy API và tunnel còn hoạt động. Tunnel mở lại sẽ có URL mới, nên cần chạy lại `scripts/deploy.sh deploy`.
+- Mọi người dùng chung một mật khẩu và hệ thống chưa phân biệt bác sĩ với bệnh nhân. Chỉ dùng dữ liệu giả lập.
+
 ## API giai đoạn 2
 
 Frontend gọi `/api/v1` trên cùng origin. API trực tiếp ở `http://localhost:8000/api/v1` và Swagger ở `http://localhost:8000/docs`. Các client gọi API trực tiếp từ trình duyệt dùng danh sách origin trong `PHYSIOLENS_CORS_ORIGINS` nếu cần.
@@ -100,6 +114,7 @@ Frontend gọi `/api/v1` trên cùng origin. API trực tiếp ở `http://local
 | GET | `/api/v1/sessions/{session_id}` |
 | PATCH | `/api/v1/sessions/{session_id}/complete` |
 | GET, POST | `/api/v1/sessions/{session_id}/measurements` |
+| POST | `/api/v1/sessions/{session_id}/measurements/batch` (1–100 mẫu, lưu tất cả hoặc không mẫu nào) |
 | POST | `/api/v1/sessions/{session_id}/safety-events` (dừng khẩn) |
 | POST | `/api/v1/sessions/{session_id}/reviews` (bác sĩ duyệt) |
 | GET | `/api/v1/dashboard/counts` (số lượng hồ sơ, động tác, phiên, phiên hoàn tất và mẫu) |

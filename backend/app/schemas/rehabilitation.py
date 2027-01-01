@@ -246,6 +246,10 @@ class MeasurementCreate(MeasurementFields, APIRequest):
         return self
 
 
+class MeasurementBatch(APIRequest):
+    measurements: list[MeasurementCreate] = Field(min_length=1, max_length=100)
+
+
 class MeasurementResponse(MeasurementFields, APIResponse):
     id: int
     session_id: int

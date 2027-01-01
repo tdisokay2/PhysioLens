@@ -25,6 +25,9 @@ next-env.d.ts
 *.pem
 *.key
 
+# Vercel project link
+.vercel/
+
 # Local data and recordings
 *.sqlite
 *.sqlite3

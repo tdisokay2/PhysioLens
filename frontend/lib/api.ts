@@ -80,6 +80,10 @@ export const api = {
 	start: (input: SessionInput) => mutate<Session>("/sessions", "POST", input),
 	save: (id: number, sample: MeasurementInput) =>
 		mutate<Measurement>(`/sessions/${id}/measurements`, "POST", sample),
+	saveAll: (id: number, measurements: MeasurementInput[]) =>
+		mutate<Measurement[]>(`/sessions/${id}/measurements/batch`, "POST", {
+			measurements,
+		}),
 	complete: (id: number, pain?: boolean) =>
 		mutate<Session>(`/sessions/${id}/complete`, "PATCH", {
 			pain_reported: pain,

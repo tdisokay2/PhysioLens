@@ -16,6 +16,7 @@ from app.models.rehabilitation import (
 from app.schemas.rehabilitation import (
     DoctorReviewCreate,
     Identifier,
+    MeasurementBatch,
     MeasurementCreate,
     MeasurementResponse,
     SafetyEventCreate,
@@ -117,6 +118,31 @@ def create_measurement(
     db.commit()
     db.refresh(measurement)
     return measurement
+
+
+@router.post(
+    "/{session_id}/measurements/batch",
+    response_model=list[MeasurementResponse],
+    status_code=201,
+)
+def create_measurements(
+    session_id: Identifier, payload: MeasurementBatch, db: Database
+) -> Sequence[Measurement]:
+    """Save several samples in one transaction: all of them or none."""
+    session = require_open_session(db, session_id)
+    if any(item.is_synthetic != session.is_synthetic for item in payload.measurements):
+        raise HTTPException(
+            422, "Measurement is_synthetic must match the session source"
+        )
+    measurements = [
+        Measurement(session_id=session.id, **item.model_dump())
+        for item in payload.measurements
+    ]
+    db.add_all(measurements)
+    db.commit()
+    for measurement in measurements:
+        db.refresh(measurement)
+    return measurements
 
 
 @router.get("/{session_id}/measurements", response_model=list[MeasurementResponse])

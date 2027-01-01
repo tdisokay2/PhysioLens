@@ -13,6 +13,8 @@ export type FrameSource = (listener: FrameListener) => () => void;
 
 export const SAMPLE_INTERVAL_MS = 200;
 export const MAX_QUEUE = 150;
+/** The API accepts at most this many samples per request. */
+export const MAX_BATCH = 100;
 
 /**
  * Thins frames to one sample per interval. It also keeps every new session minimum or
@@ -101,15 +103,16 @@ export function createMeasurementMapper() {
 }
 
 /**
- * Saves samples one at a time and in order. Resolves after every accepted sample is saved,
+ * Saves samples in order, one request at a time. Each request carries everything queued
+ * during the previous one, so a slow connection does not build a backlog. Resolves after every accepted sample is saved,
  * once the signal aborts, the source ends, or the queue is full. Rejects on the first
  * failed write, because the API has no idempotency key that would make a retry safe.
  */
 export function recordMeasurements(
 	source: FrameSource,
 	signal: AbortSignal,
-	save: (sample: MeasurementInput) => Promise<Measurement>,
-	saved: (measurement: Measurement) => void,
+	save: (samples: MeasurementInput[]) => Promise<Measurement[]>,
+	saved: (measurements: Measurement[]) => void,
 	maxQueue = MAX_QUEUE,
 ): Promise<"stopped" | "ended" | "backlog"> {
 	const sampler = createSampler();
@@ -131,8 +134,8 @@ export function recordMeasurements(
 	async function drain() {
 		try {
 			for (;;) {
-				const sample = queue.shift();
-				if (sample) saved(await save(sample));
+				const batch = queue.splice(0, MAX_BATCH);
+				if (batch.length) saved(await save(batch));
 				else if (reason) return reason;
 				else
 					await new Promise<void>((resolve) => {
