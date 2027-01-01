@@ -128,11 +128,12 @@ export function Live({
 	const camera = view === "camera";
 	// Simulated samples exist for the elbow only.
 	const available = exercises.data?.filter(
-		(item) => camera || item.joint === "elbow",
+		(item) =>
+			item.available_for_measurement && (camera || item.joint === "elbow"),
 	);
-	const chosenExercise = available?.find(
-		(item) => item.id === (session?.exercise_id ?? Number(exercise)),
-	);
+	const chosenExercise = session
+		? exercises.data?.find((item) => item.id === session.exercise_id)
+		: available?.find((item) => item.id === Number(exercise));
 	const limitDeg = limit.trim() === "" ? null : Number(limit);
 	const limitValid =
 		limitDeg === null ||

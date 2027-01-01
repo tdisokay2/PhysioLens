@@ -1,12 +1,15 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from csv import DictReader
 from datetime import datetime
 from io import StringIO
 from pathlib import Path
+from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import inspect, text
+from httpx2 import Response
+from sqlalchemy import event, inspect, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -521,6 +524,183 @@ def test_camera_batch_retry_is_idempotent_and_conflicts_are_atomic(
     assert client.post(url, json=third).status_code == 201
     assert client.patch(f"{API}/sessions/{session_id}/complete").status_code == 200
     assert client.post(f"{url}/batch", json=batch).status_code == 409
+
+
+def race_session_requests(
+    first: Callable[[], Response], second: Callable[[], Response]
+) -> tuple[Response, Response]:
+    """Hold the first SQLite writer until the second request attempts to begin."""
+    first_has_lock = Event()
+    second_attempted_begin = Event()
+    release_first = Event()
+    engine = app.state.engine
+
+    def before_begin(_conn, _cursor, statement, *_args):
+        if statement == "BEGIN IMMEDIATE" and first_has_lock.is_set():
+            second_attempted_begin.set()
+
+    def after_begin(_conn, _cursor, statement, *_args):
+        if statement == "BEGIN IMMEDIATE" and not first_has_lock.is_set():
+            first_has_lock.set()
+            assert release_first.wait(timeout=10), "First writer was not released"
+
+    event.listen(engine, "before_cursor_execute", before_begin)
+    event.listen(engine, "after_cursor_execute", after_begin)
+    try:
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first_result = executor.submit(first)
+            try:
+                assert first_has_lock.wait(timeout=10), "First writer did not begin"
+                second_result = executor.submit(second)
+                assert second_attempted_begin.wait(timeout=10), (
+                    "Second writer did not begin"
+                )
+            finally:
+                release_first.set()
+            return first_result.result(timeout=10), second_result.result(timeout=10)
+    finally:
+        event.remove(engine, "after_cursor_execute", after_begin)
+        event.remove(engine, "before_cursor_execute", before_begin)
+
+
+@pytest.fixture
+def camera_url(client: TestClient, session_payload: dict) -> str:
+    response = client.post(
+        f"{API}/sessions", json=session_payload | {"measurement_source": "camera"}
+    )
+    assert response.status_code == 201
+    return f"{API}/sessions/{response.json()['id']}"
+
+
+@pytest.fixture
+def camera_samples() -> list[dict]:
+    return [
+        MEASUREMENT
+        | {
+            "is_synthetic": False,
+            "timestamp_ms": 200 * rep,
+            "angle_deg": angle,
+            "repetitions": rep,
+        }
+        for rep, angle in enumerate((0, 63.25, 92))
+    ]
+
+
+@pytest.mark.parametrize("overlap", [False, True], ids=["identical", "overlapping"])
+def test_concurrent_camera_batches(
+    client: TestClient, camera_url: str, camera_samples: list[dict], overlap: bool
+) -> None:
+    measurements = f"{camera_url}/measurements"
+    first_batch = {"measurements": camera_samples[:2]}
+    second_batch = {"measurements": camera_samples[1:]} if overlap else first_batch
+    first, second = race_session_requests(
+        lambda: client.post(f"{measurements}/batch", json=first_batch),
+        lambda: client.post(f"{measurements}/batch", json=second_batch),
+    )
+    assert first.status_code == 201
+    assert second.status_code == (409 if overlap else 201)
+    if not overlap:
+        assert second.json() == first.json()
+    stored = client.get(measurements).json()
+    assert stored == first.json()
+    assert [sample["timestamp_ms"] for sample in stored] == [0, 200]
+
+    completed = client.patch(f"{camera_url}/complete", json={"ended_at": SESSION_END})
+    assert completed.status_code == 200
+    assert completed.json()["rom_deg"] == 63.25
+    assert completed.json()["repetitions"] == 1
+    assert client.post(f"{measurements}/batch", json=second_batch).status_code == 409
+    assert client.get(measurements).json() == stored
+
+
+@pytest.mark.parametrize(
+    "complete_first", [False, True], ids=["batch-first", "complete-first"]
+)
+def test_camera_batch_races_completion(
+    client: TestClient,
+    camera_url: str,
+    camera_samples: list[dict],
+    complete_first: bool,
+) -> None:
+    measurements = f"{camera_url}/measurements"
+    initial = client.post(measurements, json=camera_samples[0])
+    assert initial.status_code == 201
+
+    def post_batch():
+        return client.post(
+            f"{measurements}/batch", json={"measurements": camera_samples[1:]}
+        )
+
+    def complete():
+        return client.patch(f"{camera_url}/complete", json={"ended_at": SESSION_END})
+
+    if complete_first:
+        completed, submitted = race_session_requests(complete, post_batch)
+    else:
+        submitted, completed = race_session_requests(post_batch, complete)
+    assert completed.status_code == 200
+    assert submitted.status_code == (409 if complete_first else 201)
+    stored = client.get(measurements).json()
+    assert stored == (
+        [initial.json()] if complete_first else [initial.json(), *submitted.json()]
+    )
+    assert [sample["timestamp_ms"] for sample in stored] == (
+        [0] if complete_first else [0, 200, 400]
+    )
+    angles = [sample["angle_deg"] for sample in stored]
+    summary = completed.json()
+    assert summary == client.get(camera_url).json()
+    assert summary["status"] == "completed"
+    assert summary["min_angle_deg"] == min(angles)
+    assert summary["max_angle_deg"] == max(angles)
+    assert summary["rom_deg"] == max(angles) - min(angles)
+    assert summary["repetitions"] == max(sample["repetitions"] for sample in stored)
+    assert post_batch().status_code == 409
+    assert client.get(measurements).json() == stored
+
+
+@pytest.mark.parametrize(
+    "complete_first", [False, True], ids=["alert-first", "complete-first"]
+)
+def test_safety_event_races_completion(
+    client: TestClient,
+    camera_url: str,
+    camera_samples: list[dict],
+    complete_first: bool,
+) -> None:
+    measurements = f"{camera_url}/measurements"
+    batch = client.post(f"{measurements}/batch", json={"measurements": camera_samples})
+    assert batch.status_code == 201
+
+    def alert():
+        return client.post(
+            f"{camera_url}/safety-events",
+            json={"kind": "pain", "angle_deg": 92, "timestamp_ms": 400},
+        )
+
+    def complete():
+        return client.patch(
+            f"{camera_url}/complete",
+            json={"ended_at": SESSION_END, "pain_reported": False},
+        )
+
+    if complete_first:
+        completed, submitted = race_session_requests(complete, alert)
+    else:
+        submitted, completed = race_session_requests(alert, complete)
+    assert completed.status_code == 200
+    assert submitted.status_code == (409 if complete_first else 200)
+    summary = completed.json()
+    assert summary == client.get(camera_url).json()
+    assert summary["status"] == "completed"
+    assert summary["pain_reported"] is (not complete_first)
+    assert [event["kind"] for event in summary["safety_events"]] == (
+        [] if complete_first else ["pain"]
+    )
+    assert ("pain" in summary["review_reasons"]) is (not complete_first)
+    assert summary["rom_deg"] == 92 and summary["repetitions"] == 2
+    assert alert().status_code == 409
+    assert client.get(measurements).json() == batch.json()
 
 
 @pytest.mark.parametrize("source", ["camera", "mock"])

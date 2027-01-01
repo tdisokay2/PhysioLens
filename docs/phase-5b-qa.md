@@ -35,11 +35,50 @@ Bản cập nhật sau đối chiếu dừng phiên khi người đo báo đau t
 
 Lượt chạy bổ sung có **83 pytest qua, 23 unit test frontend qua và 22 Playwright qua**, cùng 0 lỗi Playwright và 1 ca video thật bỏ qua do chưa cấu hình `PHYSIOLENS_POSE_VIDEO`. Ruff, Biome, production build và Docker Compose Windows đều qua. Docker được kiểm tra lại qua health và dashboard từ proxy. Các con số trong bảng phía trên thuộc lượt tích hợp ban đầu.
 
-**Kết luận QA** · PASS cho tích hợp tự động trong phạm vi demo. Đối chiếu khảo sát còn các mục mở về webcam vật lý, lệnh thoại, thẩm định ngưỡng, câu hướng dẫn, trách nhiệm nhận cảnh báo, phân quyền và đo hiệu quả đầu–cuối. Dương nghiệm thu quy trình và Huy xác nhận thuật toán bằng dữ liệu đối chiếu. Phạm vi demo giữ hồ sơ giả lập.
+**Kết luận lượt đối chiếu khảo sát** · PASS cho tích hợp tự động trong phạm vi demo. Lệnh thoại, thẩm định ngưỡng, câu hướng dẫn, trách nhiệm nhận cảnh báo, phân quyền và đo hiệu quả đầu–cuối còn mở. Phạm vi demo giữ hồ sơ giả lập.
 
 [Ma trận yêu cầu](survey-requirements-matrix.md) · [Phân tích khoảng cách](survey-gap-analysis.md) · [Checklist nghiệm thu khảo sát](survey-acceptance-checklist.md)
 
+## Nghiệm thu cuối và chuẩn bị merge
+
+Bản được rà soát bắt đầu tại `013b069fa85d61f3aeb3c23a97fcfca498851704`. Sáu ca hồi quy mới chạy hai yêu cầu HTTP đồng thời trên SQLite tạm. Bộ test giữ giao dịch đầu ngay sau `BEGIN IMMEDIATE` cho đến khi yêu cầu thứ hai đi tới bước xin khóa. Thứ tự của hai yêu cầu được kiểm soát mà không cần chèn thời gian chờ cố định.
+
+| Tình huống | Kết quả |
+|---|---|
+| Hai lô camera giống nhau | Cả hai trả 201 và cùng ID mẫu. SQLite chỉ có một lô |
+| Hai lô camera chồng timestamp | Lô đầu trả 201. Lô xung đột trả 409 và không có mẫu nào của lô đó được ghi một phần |
+| Ghi lô camera đồng thời với hoàn tất, kiểm tra cả hai thứ tự | Nếu ghi trước, tổng kết chứa đủ mẫu mới. Nếu hoàn tất trước, lô đến sau trả 409. Góc min/max, ROM và số lần lặp khớp dữ liệu đã lưu |
+| Gửi cảnh báo đồng thời với hoàn tất, kiểm tra cả hai thứ tự | Nếu cảnh báo ghi trước, tổng kết giữ sự kiện và trạng thái đau. Nếu hoàn tất trước, cảnh báo trả 409 và bản tổng kết không đổi |
+
+Sau hoàn tất, yêu cầu ghi mẫu bổ sung bị từ chối. Các ca retry camera, luồng mock, và bộ test quyền riêng tư/CSV vẫn qua. Lượt nghiệm thu chỉ bổ sung kiểm thử và tài liệu cho bản đã được rà soát.
+
+| Kiểm tra cuối | Kết quả |
+|---|---|
+| `python -m pytest -v` trên Python 3.13 | 89 qua, 0 lỗi |
+| `python -m ruff check .` | Qua |
+| `npm run lint`, `npm test`, `npm run build` | Qua, 23 unit test |
+| `npm run test:e2e` | 22 qua, 0 lỗi, 1 bỏ qua |
+
+Playwright bỏ qua `pose-video.spec.ts` vì thiếu `PHYSIOLENS_POSE_VIDEO`. Kết quả webcam thủ công do Dương xác nhận được ghi ở mục riêng bên dưới. Thẩm định độ chính xác góc/ROM, số lần lặp và độ tin cậy trên dữ liệu đối chiếu vẫn thuộc Huy. Lượt này không tạo số liệu benchmark MediaPipe, RTMPose hoặc ViTPose.
+
+Docker Compose dựng lại thành công trên Windows. Backend ở cổng 8000 trả `health=ok`. Cả hai đường dashboard ở cổng 8000 và qua frontend cổng 3000 trả cùng số lượng, gồm 247 phiên hoàn tất và 19.947 mẫu. Frontend trả HTTP 200. Volume SQLite hiện có được giữ nguyên.
+
+Rà soát diff và lịch sử với `origin/main` ở `846ee0e` xác nhận lịch sử commit camera của Huy được giữ. Nhánh bài tập tại nhà vẫn tách riêng. Kiểm tra Git không phát hiện tệp thuộc các nhóm dữ liệu, bản ghi, trọng số mô hình, tài liệu khảo sát gốc hoặc mẫu bí mật đã rà soát.
+
+**Kết luận nghiệm thu cuối · PASS cho Phase 5B trong phạm vi demo.** Đề xuất merge `feature/phase-5b-ai-integration-qa` vào `main` sau khi Dương duyệt commit và PR.
+
 ## Checklist webcam cho Dương
+
+### Kết quả Dương xác nhận trong lượt nghiệm thu cuối
+
+| Hạng mục | Kết quả thực tế |
+|---|---|
+| Luồng đo bằng webcam vật lý | Đã chạy. Dương ghi nhận hoạt động ổn định |
+| Lưu và mở lại phiên camera | Đạt. Phiên đã lưu vẫn mở được sau khi tải lại trang |
+| Tải và mở CSV từ phiên camera | Đạt |
+| Thiết bị, trình duyệt, ID phiên và kiểm tra chi tiết từng tình huống an toàn | Chưa được cung cấp trong báo cáo nghiệm thu |
+
+Kết quả trên do Dương xác nhận thủ công. Các dòng checklist bên dưới còn để trống khi chưa có kết quả riêng cho toàn bộ các bước trong dòng.
 
 Dùng hồ sơ demo giả lập và trình duyệt trên máy demo. Ghi lại trình duyệt, loại webcam, tư thế, bên tay, ID phiên và kết quả từng bước. Video đối chiếu cần được phép sử dụng và lưu cục bộ.
 

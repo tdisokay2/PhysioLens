@@ -9,8 +9,11 @@ Ghi ngày, commit, môi trường, trình duyệt, chế độ, ID phiên giả 
 - [x] Kiểm tra ca 06 tại API. Cảnh báo đã lưu vẫn xuất hiện khi phiên còn mở. Kiểm tra cả hai lý do nếu có đau và góc vượt giới hạn, gửi lại sự kiện không tạo bản sao, thiếu giá trị không được điền thay.
 - [x] Kiểm tra hoàn tất theo mẫu đã lưu, thống nhất nguồn mẫu/phiên, và giữ bản gốc cùng lý do/thời điểm khi bác sĩ sửa. Kiểm tra trạng thái duyệt ở CSV.
 - [x] Playwright bản cập nhật có 22 ca qua, không có ca lỗi và 1 ca video thật bỏ qua vì thiếu `PHYSIOLENS_POSE_VIDEO`. Test báo đau từ form vẫn thấy cảnh báo trong hàng chờ khi API hoàn tất thất bại.
+- [x] Lượt nghiệm thu cuối kiểm tra thêm sáu trường hợp ghi lô camera và cảnh báo đồng thời với hoàn tất phiên. Cả sáu qua. [Kết quả nghiệm thu cuối](phase-5b-qa.md#nghiệm-thu-cuối-và-chuẩn-bị-merge)
 
 ## Nghiệm thu webcam và an toàn · Dương + Huy
+
+- [x] Dương đã chạy luồng webcam thật và xác nhận hoạt động ổn định. Phiên camera đã lưu vẫn mở lại được sau khi tải lại trang, và CSV từ phiên đó tải xuống, mở được. Chưa ghi nhận cấu hình thiết bị, ID phiên hoặc kết quả riêng cho từng tình huống an toàn.
 
 - [ ] Dương kiểm tra cấp/từ chối quyền camera, chỉ báo đang bật, dừng track khi tắt/rời trang và Network trong trình duyệt chỉ có dữ liệu đo gửi lên API. Tệp ảnh hoặc video nhận dạng không xuất hiện ở upload, log hoặc dữ liệu lưu.
 - [ ] Huy đo cả hai bên khuỷu khi duỗi gần 0°, gấp và trở về tư thế đầu. Tách kiểm tra vai gấp/dạng. Ghi sai lệch so với phép đo đối chiếu, FPS, độ trễ, tỷ lệ khung hợp lệ và điều kiện quay.

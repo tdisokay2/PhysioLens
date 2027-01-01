@@ -144,3 +144,59 @@ test("the shoulder is offered for the camera only and a bad limit is refused", a
 		"Dạng vai",
 	]);
 });
+
+test("legacy exercise is excluded from new sessions and stays readable in history", async ({
+	page,
+}) => {
+	const legacy = await page.request.post("/api/v1/exercises", {
+		data: {
+			exercise_code: "smoke_elbow_flexion_e6508f49",
+			name: "Elbow flexion",
+			joint: "elbow",
+			movement_type: "flexion",
+		},
+	});
+	expect(legacy.status()).toBe(201);
+	const { id: exerciseId } = await legacy.json();
+	const patients = await (await page.request.get("/api/v1/patients")).json();
+	const { id: patientId } = patients[3];
+	const historical = await page.request.post("/api/v1/sessions", {
+		data: {
+			exercise_id: exerciseId,
+			patient_id: patientId,
+			side: "right",
+			measurement_source: "mock",
+		},
+	});
+	expect(historical.status()).toBe(201);
+	const { id: sessionId } = await historical.json();
+	const completed = await page.request.patch(
+		`/api/v1/sessions/${sessionId}/complete`,
+	);
+	expect(completed.ok()).toBe(true);
+
+	await page.goto(`/sessions/new?patient=${patientId}`);
+	const selector = page.getByLabel("Chọn động tác");
+	const flexion = selector.getByRole("option", {
+		name: "Gập khuỷu tay",
+		exact: true,
+	});
+	await expect(flexion).toHaveCount(1);
+	await expect(flexion).not.toHaveAttribute("value", String(exerciseId));
+	await page.getByLabel("Nguồn đo").selectOption("camera");
+	await expect(selector.getByRole("option")).toHaveCount(5);
+	await expect(flexion).toHaveCount(1);
+	await expect(flexion).not.toHaveAttribute("value", String(exerciseId));
+
+	await page.goto("/sessions");
+	await page
+		.getByRole("combobox", { name: "Động tác", exact: true })
+		.selectOption(String(exerciseId));
+	await page.getByRole("link", { name: `#${sessionId}`, exact: true }).click();
+	await expect(
+		page.getByRole("heading", { name: `Phiên đo #${sessionId}` }),
+	).toBeVisible();
+	await expect(
+		page.getByText("Gập khuỷu tay · Bên phải", { exact: true }),
+	).toBeVisible();
+});

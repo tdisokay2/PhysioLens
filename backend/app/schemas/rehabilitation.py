@@ -9,6 +9,7 @@ from pydantic import (
     Field,
     StrictBool,
     StringConstraints,
+    computed_field,
     field_serializer,
     field_validator,
     model_validator,
@@ -16,6 +17,7 @@ from pydantic import (
 
 from app.services.clinical_rules import (
     BANDS,
+    EXERCISE_CODES,
     MAX_PLANE_OFFSET_DEG,
     MAX_TRUNK_LEAN_DEG,
     MIN_CONFIDENCE,
@@ -116,6 +118,14 @@ class ExerciseCreate(ExerciseFields, APIRequest):
 class ExerciseResponse(ExerciseFields, APIResponse):
     id: int
     created_at: StoredTimestamp
+
+    @computed_field
+    @property
+    def available_for_measurement(self) -> bool:
+        return (
+            self.exercise_code in EXERCISE_CODES
+            and self.exercise_code == f"{self.joint}_{self.movement_type}"
+        )
 
 
 class SessionCreate(APIRequest):

@@ -44,6 +44,7 @@ BANDS: dict[tuple[str, str], Band] = {
     ("shoulder", "flexion"): Band(162, 135),
     ("shoulder", "abduction"): Band(162, 135),
 }
+EXERCISE_CODES = tuple(f"{joint}_{movement}" for joint, movement in BANDS)
 
 
 def classify(joint: str, movement: str, angle_deg: float) -> Classification | None:

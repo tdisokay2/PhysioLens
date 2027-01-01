@@ -60,6 +60,7 @@ export type Exercise = {
 	name: string;
 	joint: "elbow" | "shoulder";
 	movement_type: "flexion" | "extension" | "abduction";
+	available_for_measurement: boolean;
 	description: string | null;
 	created_at: string;
 };
