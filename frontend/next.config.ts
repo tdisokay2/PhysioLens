@@ -15,6 +15,14 @@ const config: NextConfig = {
 				],
 			},
 			{
+				// The address of a home plan is its credential.
+				source: "/home/:path*",
+				headers: [
+					{ key: "Referrer-Policy", value: "no-referrer" },
+					{ key: "X-Robots-Tag", value: "noindex" },
+				],
+			},
+			{
 				// About 20 MB in total: keep it in the browser for a day.
 				source: "/mediapipe/:path*",
 				headers: [{ key: "Cache-Control", value: "public, max-age=86400" }],

@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from app.core.config import Settings
 from app.database.connection import create_sqlite_engine
 from app.database.schema import initialize_schema
-from app.routers import catalog, dashboard, sessions
+from app.routers import catalog, dashboard, home, plans, sessions
 
 
 @asynccontextmanager
@@ -54,6 +54,8 @@ app.add_middleware(
 app.include_router(catalog.router, prefix="/api/v1")
 app.include_router(sessions.router, prefix="/api/v1")
 app.include_router(dashboard.router, prefix="/api/v1")
+app.include_router(plans.router, prefix="/api/v1")
+app.include_router(home.router, prefix="/api/v1")
 
 
 @app.exception_handler(RequestValidationError)

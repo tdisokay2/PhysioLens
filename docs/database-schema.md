@@ -5,6 +5,7 @@
 | `patients` | Hồ sơ giả lập, mã `patient_code` duy nhất, tên hiển thị, tuổi tùy chọn, bên bị ảnh hưởng và thời điểm tạo/cập nhật. SQLite bắt buộc `is_synthetic=true`. |
 | `exercises` | Danh mục động tác với mã `exercise_code` duy nhất, tên, khớp, kiểu chuyển động, mô tả tùy chọn và thời điểm tạo. API nhận gập/duỗi khuỷu và gấp/dạng vai, là các động tác có ngưỡng trong `clinical_rules.py`. |
 | `rehabilitation_sessions` | Khóa ngoại có chỉ mục tới bệnh nhân và động tác. Lưu bên đo, nguồn đo, thời điểm bắt đầu/kết thúc, trạng thái, cờ giả lập và số liệu tổng kết. |
+| `exercise_plans` | Đơn bài tập tại nhà: bệnh nhân, động tác, bên, góc đích, giới hạn an toàn, số lần mỗi buổi, số buổi mỗi tuần, tổng số buổi, token của link, hạn dùng và thời điểm dừng. Giá trị kê không sửa được. `rehabilitation_sessions.plan_id` trỏ tới đơn và chỉ có ở phiên tập tại nhà (phiên bản schema 2). |
 | `measurements` | Khóa ngoại tới phiên. Lưu thời gian tính từ đầu phiên, góc, ROM do nguồn báo cáo, số lần lặp tích lũy, tính hợp lệ, lý do lỗi, cờ giả lập và thời điểm tạo. Chỉ mục theo `(session_id, timestamp_ms)` phục vụ lịch sử. |
 | `safety_events` | Sự kiện dừng khẩn: `pain`, `limit_exceeded`, `user_stop`, kèm góc và thời điểm. Mỗi loại tối đa một lần trong một phiên. |
 | `doctor_reviews` | Quyết định của bác sĩ, giá trị bản nháp và kết luận. Trigger SQLite chặn sửa và xóa. |

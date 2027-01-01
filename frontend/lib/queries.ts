@@ -24,3 +24,13 @@ export const measurementsQuery = (id: number) =>
 		queryKey: ["measurements", id],
 		queryFn: () => api.measurements(id),
 	});
+export const plansQuery = (patient: number) =>
+	queryOptions({
+		queryKey: ["plans", patient],
+		queryFn: () => api.plans(patient),
+	});
+export const homePlanQuery = (token: string) =>
+	queryOptions({
+		queryKey: ["home", token],
+		queryFn: () => api.homePlan(token),
+	});

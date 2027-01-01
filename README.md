@@ -97,6 +97,7 @@ scripts/deploy.sh status   # kiểm tra API, tunnel và website
 
 - Website hỏi tên `physiolens` và mật khẩu chung (`PHYSIOLENS_SITE_PASSWORD`). API chỉ nhận yêu cầu có khóa `PHYSIOLENS_API_KEY`, do `frontend/proxy.ts` gắn ở phía server. Script tạo hai giá trị này trong `~/.local/state/physiolens/`. Không đưa chúng vào repository.
 - Website chỉ có dữ liệu khi máy chạy API và tunnel còn hoạt động. Tunnel mở lại sẽ có URL mới, nên cần chạy lại `scripts/deploy.sh deploy`.
+- Link tập tại nhà (`/home/{token}`) mở được không cần mật khẩu. Ai có link đều tập được theo đơn đó, nhưng không xem được hồ sơ hay phiên khác.
 - Mọi người dùng chung một mật khẩu và hệ thống chưa phân biệt bác sĩ với bệnh nhân. Chỉ dùng dữ liệu giả lập.
 
 ## API giai đoạn 2
@@ -118,6 +119,9 @@ Frontend gọi `/api/v1` trên cùng origin. API trực tiếp ở `http://local
 | POST | `/api/v1/sessions/{session_id}/safety-events` (dừng khẩn) |
 | POST | `/api/v1/sessions/{session_id}/reviews` (bác sĩ duyệt) |
 | GET | `/api/v1/dashboard/counts` (số lượng hồ sơ, động tác, phiên, phiên hoàn tất và mẫu) |
+| GET | `/api/v1/patients/{patient_id}/plans` |
+| POST | `/api/v1/plans`, `/api/v1/plans/{plan_id}/stop`, `/api/v1/plans/{plan_id}/link` |
+| GET, POST | `/api/v1/home/{token}…` (trang tập của người bệnh, xem [Tập tại nhà](docs/home-exercise.md)) |
 | POST | `/api/v1/mock/measurements` (mẫu mô phỏng, không ghi SQLite) |
 
 Mock adapter nhận JSON `{"exercise_id":1,"duration_ms":12000,"interval_ms":200,"seed":42}`. Thời lượng từ 4.000 đến 60.000 ms, khoảng lấy mẫu từ 100 đến 1.000 ms. ID động tác lấy từ danh mục. Kết quả là danh sách `MeasurementCreate` gồm mẫu đầu và mẫu cuối. Dashboard đếm bản ghi trong SQLite, tránh tải các phép đo riêng lẻ.

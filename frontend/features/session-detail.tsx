@@ -63,7 +63,7 @@ export function SessionDetail({ id }: { id: number }) {
 				<>
 					<Heading
 						title={`Phiên đo #${id}`}
-						description={`${exerciseLabel(exercise)} · Bên ${sideLabel[data.side].toLowerCase()}`}
+						description={`${exerciseLabel(exercise)} · Bên ${sideLabel[data.side].toLowerCase()}${data.plan_id === null ? "" : " · Tập tại nhà"}`}
 					>
 						{data.status === "in_progress" &&
 							data.measurement_source === "mock" && (

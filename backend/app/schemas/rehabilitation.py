@@ -130,6 +130,51 @@ class SessionCreate(APIRequest):
     started_at: InputTimestamp | None = None
 
 
+PlanState = Literal["active", "completed", "expired", "stopped"]
+PlanAngle = Annotated[float, Field(strict=True, gt=0, le=180, allow_inf_nan=False)]
+
+
+class PlanFields(BaseModel):
+    side: Side
+    target_angle_deg: PlanAngle
+    safety_limit_deg: PlanAngle | None = None
+    repetitions: Annotated[int, Field(strict=True, ge=1, le=50)]
+    sessions_per_week: Annotated[int, Field(strict=True, ge=1, le=21)]
+    total_sessions: Annotated[int, Field(strict=True, ge=1, le=100)]
+
+
+class PlanCreate(PlanFields, APIRequest):
+    patient_id: Annotated[Identifier, Field(strict=True)]
+    exercise_id: Annotated[Identifier, Field(strict=True)]
+
+
+class PlanProgress(APIResponse):
+    done: int
+    full: int
+    expected: int
+    last_7_days: int
+    last_session_at: StoredTimestamp | None
+    best_angle_deg: float | None
+
+
+class HomePlanResponse(PlanFields, APIResponse):
+    """What the patient's link shows. It names neither the patient nor the doctor."""
+
+    exercise: ExerciseResponse
+    state: PlanState
+    on_hold: bool
+    expires_at: StoredTimestamp
+    progress: PlanProgress
+
+
+class PlanResponse(HomePlanResponse):
+    id: int
+    patient_id: int
+    token: str
+    stopped_at: StoredTimestamp | None
+    created_at: StoredTimestamp
+
+
 class SessionComplete(APIRequest):
     ended_at: InputTimestamp | None = None
     pain_reported: StrictBool | None = None
@@ -179,6 +224,7 @@ class DoctorReviewResponse(APIResponse):
 
 class SessionResponse(APIResponse):
     id: int
+    plan_id: int | None
     patient_id: int
     exercise_id: int
     side: Side

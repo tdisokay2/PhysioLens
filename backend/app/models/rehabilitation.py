@@ -48,6 +48,35 @@ class Exercise(Base):
     )
 
 
+class ExercisePlan(Base):
+    """A doctor's prescription for home exercise.
+
+    The prescribed values never change. To correct one, stop the plan and issue another.
+    """
+
+    __tablename__ = "exercise_plans"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"), index=True)
+    exercise_id: Mapped[int] = mapped_column(ForeignKey("exercises.id"))
+    side: Mapped[str] = mapped_column(String(5))
+    target_angle_deg: Mapped[float]
+    safety_limit_deg: Mapped[float | None]
+    repetitions: Mapped[int]
+    sessions_per_week: Mapped[int]
+    total_sessions: Mapped[int]
+    # Whoever holds the token can exercise under this plan and nothing else.
+    token: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime]
+    stopped_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(default=utc_now)
+
+    exercise: Mapped[Exercise] = relationship()
+    sessions: Mapped[list["RehabilitationSession"]] = relationship(
+        order_by="RehabilitationSession.id"
+    )
+
+
 class RehabilitationSession(Base):
     __tablename__ = "rehabilitation_sessions"
     __table_args__ = (
@@ -88,6 +117,10 @@ class RehabilitationSession(Base):
     classification: Mapped[str | None] = mapped_column(String(9))
     review_reasons: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
     rule_version: Mapped[str | None] = mapped_column(String(32))
+    # Added in schema version 2. Set only for a session done at home under a plan.
+    plan_id: Mapped[int | None] = mapped_column(
+        ForeignKey("exercise_plans.id"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(default=utc_now, onupdate=utc_now)
 

@@ -73,6 +73,8 @@ export type SessionInput = {
 };
 export type Session = SessionInput & {
 	id: number;
+	/** Set when the session was done at home under an exercise plan. */
+	plan_id: number | null;
 	started_at: string;
 	ended_at: string | null;
 	status: Status;
@@ -94,6 +96,41 @@ export type Session = SessionInput & {
 	reviews: DoctorReview[];
 	created_at: string;
 	updated_at: string;
+};
+export type PlanState = "active" | "completed" | "expired" | "stopped";
+type Prescription = {
+	side: Side;
+	target_angle_deg: number;
+	safety_limit_deg: number | null;
+	repetitions: number;
+	sessions_per_week: number;
+	total_sessions: number;
+};
+export type PlanInput = Prescription & {
+	patient_id: number;
+	exercise_id: number;
+};
+export type HomePlan = Prescription & {
+	exercise: Exercise;
+	state: PlanState;
+	/** A session raised an alert that no doctor has reviewed yet. */
+	on_hold: boolean;
+	expires_at: string;
+	progress: {
+		done: number;
+		full: number;
+		expected: number;
+		last_7_days: number;
+		last_session_at: string | null;
+		best_angle_deg: number | null;
+	};
+};
+export type Plan = HomePlan & {
+	id: number;
+	patient_id: number;
+	token: string;
+	stopped_at: string | null;
+	created_at: string;
 };
 export type MeasurementInput = {
 	timestamp_ms: number;
@@ -146,6 +183,17 @@ export const compensationLabel: Record<Compensation, string> = {
 	shoulder_hike: "Nhún vai",
 	back_arch: "Ưỡn lưng",
 };
+export const planStateLabel: Record<PlanState, string> = {
+	active: "Đang áp dụng",
+	completed: "Đã đủ số buổi",
+	expired: "Hết hạn",
+	stopped: "Đã dừng",
+};
+export const safetyStopLabel: Record<SafetyKind, string> = {
+	pain: "Đã dừng vì người bệnh báo đau.",
+	limit_exceeded: "Đã dừng vì góc vượt giới hạn an toàn.",
+	user_stop: "Đã dừng khẩn cấp.",
+};
 export const reviewReasonLabel: Record<ReviewReason, string> = {
 	pain: "Người bệnh báo đau",
 	limit_exceeded: "Vượt giới hạn an toàn",
@@ -165,6 +213,9 @@ export const exerciseLabel = (exercise?: Exercise) =>
 				exercise.movement_type
 			] ?? exercise.name)
 		: "—";
+/** Elbow extension is judged by the flexion that remains. */
+export const smallerIsBetter = (exercise?: Exercise) =>
+	exercise?.movement_type === "extension";
 export const jointLabel = (exercise?: Exercise) =>
 	exercise?.joint === "shoulder" ? "vai" : "khuỷu tay";
 /** The latest decision wins. The draft stays available in the same review. */
