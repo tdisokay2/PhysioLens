@@ -15,6 +15,106 @@ async function openHome(page: Page, url: string) {
 	await page.getByRole("button", { name: "Bật camera" }).click();
 }
 
+async function stopActiveHome(page: Page, patientId: number) {
+	const exercises = await (await page.request.get("/api/v1/exercises")).json();
+	const exercise = exercises.find(
+		(item: { exercise_code: string }) =>
+			item.exercise_code === "shoulder_flexion",
+	);
+	const response = await page.request.post("/api/v1/plans", {
+		data: {
+			patient_id: patientId,
+			exercise_id: exercise.id,
+			side: "right",
+			target_angle_deg: 130,
+			safety_limit_deg: 140,
+			repetitions: 2,
+			sessions_per_week: 3,
+			total_sessions: 2,
+		},
+	});
+	expect(response.status()).toBe(201);
+	const plan = await response.json();
+	const url = `/home/${plan.token}`;
+	await openHome(page, url);
+	const starting = page.waitForResponse(
+		(reply) =>
+			new URL(reply.url()).pathname === `/api/v1${url}/sessions` &&
+			reply.request().method() === "POST",
+	);
+	await page.getByRole("button", { name: "Bắt đầu tập" }).click();
+	const started = await starting;
+	expect(started.status()).toBe(201);
+	const { id } = await started.json();
+	await expect(page.getByTestId("camera-saved-count")).not.toHaveText(/^0 /);
+	const stopped = await page.request.post(`/api/v1/plans/${plan.id}/stop`);
+	expect(stopped.ok()).toBe(true);
+	page.on("dialog", (dialog) => dialog.accept());
+	return { id, sessionPath: `/api/v1${url}/sessions/${id}` };
+}
+
+test("a stopped plan can recover and complete its open session after reload", async ({
+	page,
+}) => {
+	const { id, sessionPath } = await stopActiveHome(page, 6);
+	await page.reload();
+	await expect(
+		page.getByRole("heading", { name: "Hoàn tất buổi tập đã mở" }),
+	).toBeVisible();
+	await expect(page.getByRole("button", { name: "Bật camera" })).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Bắt đầu tập" })).toHaveCount(
+		0,
+	);
+	await page.getByRole("button", { name: "Mở lại buổi tập chưa xong" }).click();
+	await expect(page.getByText(/^Đã tải [1-9]\d* mẫu đã lưu\./)).toBeVisible();
+	const finishing = page.waitForResponse(
+		(reply) =>
+			new URL(reply.url()).pathname === `${sessionPath}/complete` &&
+			reply.request().method() === "PATCH",
+	);
+	await page.getByRole("button", { name: "Không đau – hoàn tất" }).click();
+	expect((await finishing).status()).toBe(200);
+	await expect(page.getByText(/^Đã lưu buổi tập:/)).toBeVisible();
+	const saved = await page.request.get(`/api/v1/sessions/${id}`);
+	expect(await saved.json()).toMatchObject({
+		status: "completed",
+		pain_reported: false,
+	});
+	await page.reload();
+	await expect(
+		page.getByRole("heading", { name: "Link tập không còn hiệu lực" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Mở lại buổi tập chưa xong" }),
+	).toHaveCount(0);
+});
+
+test("an expired recovery cannot open the completion controls after reload", async ({
+	page,
+}) => {
+	const { sessionPath } = await stopActiveHome(page, 7);
+	// Backend tests pin the exact expiry time. Here the browser receives that same 410.
+	await page.route(`**${sessionPath}`, (route) =>
+		route.fulfill({
+			status: 410,
+			json: { detail: "This link is no longer in use" },
+		}),
+	);
+	const denied = page.waitForResponse(
+		(reply) =>
+			new URL(reply.url()).pathname === sessionPath && reply.status() === 410,
+	);
+	await page.reload();
+	await denied;
+	await expect(
+		page.getByRole("heading", { name: "Link tập không còn hiệu lực" }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Mở lại buổi tập chưa xong" }),
+	).toHaveCount(0);
+	await expect(page.getByRole("button", { name: /hoàn tất/ })).toHaveCount(0);
+});
+
 test("a doctor prescribes, a pain stop holds the plan and a review releases it", async ({
 	page,
 	context,

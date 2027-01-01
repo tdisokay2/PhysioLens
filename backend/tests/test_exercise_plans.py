@@ -1,7 +1,7 @@
 import re
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta
 from logging import LogRecord
 from pathlib import Path
 from threading import Barrier
@@ -14,7 +14,9 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.main import HideHomeLinkFromAccessLog, app
 from app.models.rehabilitation import ExercisePlan, RehabilitationSession, utc_now
+from app.routers import home as home_router
 from app.seed_demo import SeedConfig, seed_demo
+from app.services.exercise_plans import STOP_FINISH_WINDOW
 
 API = "/api/v1"
 
@@ -206,12 +208,17 @@ def test_stopping_or_replacing_a_link(client: TestClient, plan: dict) -> None:
 
     home = f"{API}/home/{replaced['token']}"
     session_id = client.post(f"{home}/sessions").json()["id"]
+    running = f"{home}/sessions/{session_id}"
+    saved = client.post(
+        f"{running}/measurements/batch", json={"measurements": [camera_sample(0)]}
+    )
+    assert saved.status_code == 201
     assert client.post(f"{url}/stop").json()["state"] == "stopped"
     assert client.get(home).status_code == 410
     assert client.post(f"{home}/sessions").status_code == 410
     # The session that was already running can still report and close.
-    running = f"{home}/sessions/{session_id}"
     assert client.get(running).status_code == 200
+    assert client.get(f"{running}/measurements").json() == saved.json()
     assert (
         client.post(
             f"{running}/measurements/batch", json={"measurements": [camera_sample(0)]}
@@ -222,8 +229,46 @@ def test_stopping_or_replacing_a_link(client: TestClient, plan: dict) -> None:
     assert pain.status_code == 200
     assert client.patch(f"{running}/complete").status_code == 200
     assert client.get(running).status_code == 410
+    assert client.get(f"{running}/measurements").status_code == 410
     assert client.post(f"{url}/stop").status_code == 409
     assert client.post(f"{url}/link").status_code == 409
+
+
+@pytest.mark.parametrize(
+    "expires_first", [False, True], ids=["stop-grace", "token-expiry"]
+)
+def test_stopped_recovery_ends_at_earlier_deadline(
+    client: TestClient, plan: dict, monkeypatch: pytest.MonkeyPatch, expires_first: bool
+) -> None:
+    home = f"{API}/home/{plan['token']}"
+    started = client.post(f"{home}/sessions")
+    assert started.status_code == 201
+    running = f"{home}/sessions/{started.json()['id']}"
+    stopped = client.post(f"{API}/plans/{plan['id']}/stop").json()
+    stopped_at = datetime.fromisoformat(stopped["stopped_at"]).replace(tzinfo=None)
+    deadline = stopped_at + STOP_FINISH_WINDOW
+    if expires_first:
+        deadline = stopped_at + STOP_FINISH_WINDOW / 2
+        with Session(app.state.engine) as db:
+            db.execute(
+                update(ExercisePlan)
+                .where(ExercisePlan.id == plan["id"])
+                .values(expires_at=deadline)
+            )
+            db.commit()
+    monkeypatch.setattr(
+        home_router, "utc_now", lambda: deadline - timedelta(microseconds=1)
+    )
+    assert client.get(running).status_code == 200
+    assert client.get(f"{running}/measurements").status_code == 200
+
+    monkeypatch.setattr(home_router, "utc_now", lambda: deadline)
+    assert client.get(running).status_code == 410
+    assert client.get(f"{running}/measurements").status_code == 410
+    assert (
+        client.patch(f"{running}/complete", json={"pain_reported": False}).status_code
+        == 410
+    )
 
 
 def test_expiry_and_expected_sessions(client: TestClient, plan: dict) -> None:

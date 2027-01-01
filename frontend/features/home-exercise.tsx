@@ -11,6 +11,7 @@ import {
 	angle,
 	exerciseLabel,
 	type HomePlan,
+	type HomeSession as HomeSessionData,
 	number,
 	safetyStopLabel,
 	sideLabel,
@@ -33,17 +34,44 @@ function Notice({ children }: { children: string }) {
 	);
 }
 
+type LiveHomeSession = ReturnType<typeof useLiveSession<HomeSessionData>>;
+
+function isUnavailable(error: unknown) {
+	return error instanceof ApiError && [404, 410].includes(error.status);
+}
+
+function HomeFinish({ live }: { live: LiveHomeSession }) {
+	return (
+		<fieldset className="home-finish">
+			<legend>Khi tập bạn có thấy đau không?</legend>
+			<Button onClick={() => live.complete(false)}>Không đau – hoàn tất</Button>
+			<Button variant="outline" onClick={() => live.stopNow("pain")}>
+				Có đau – hoàn tất
+			</Button>
+		</fieldset>
+	);
+}
+
+function HomeSaved({ session }: { session: HomeSessionData }) {
+	return (
+		<p role="status">
+			Đã lưu buổi tập: {number(session.repetitions)} lần, góc tốt nhất{" "}
+			{angle(session.assessed_angle_deg)}. Bác sĩ sẽ xem kết quả.
+		</p>
+	);
+}
+
 function HomeSession({
+	live,
 	token,
 	plan,
 	inactive,
 }: {
+	live: LiveHomeSession;
 	token: string;
 	plan: HomePlan;
 	inactive: boolean;
 }) {
-	const client = useMemo(() => homeClient(token), [token]);
-	const live = useLiveSession({ client, scope: `home:${token}:` });
 	const [frames, setFrames] = useState<{ record: FrameSource }>();
 	const { session, phase } = live;
 	const repetitions =
@@ -105,17 +133,7 @@ function HomeSession({
 					{live.notice}
 				</p>
 			)}
-			{open && (
-				<fieldset className="home-finish">
-					<legend>Khi tập bạn có thấy đau không?</legend>
-					<Button onClick={() => live.complete(false)}>
-						Không đau – hoàn tất
-					</Button>
-					<Button variant="outline" onClick={() => live.stopNow("pain")}>
-						Có đau – hoàn tất
-					</Button>
-				</fieldset>
-			)}
+			{open && <HomeFinish live={live} />}
 			{phase === "finishing" && (
 				<p role="status" className="muted">
 					Đang lưu buổi tập…
@@ -134,12 +152,7 @@ function HomeSession({
 					<Button onClick={live.reset}>Thử lại</Button>
 				</>
 			)}
-			{phase === "done" && session && (
-				<p role="status">
-					Đã lưu buổi tập: {number(session.repetitions)} lần, góc tốt nhất{" "}
-					{angle(session.assessed_angle_deg)}. Bác sĩ sẽ xem kết quả.
-				</p>
-			)}
+			{phase === "done" && session && <HomeSaved session={session} />}
 			{(phase === "done" || phase === "closed") && (
 				<Button variant="ghost" onClick={live.reset}>
 					Về đầu bài tập
@@ -149,11 +162,82 @@ function HomeSession({
 	);
 }
 
+function UnavailableLink() {
+	return (
+		<>
+			<Heading title="Link tập không còn hiệu lực" />
+			<section className="panel">
+				<Empty>Hãy xin bác sĩ link mới để tiếp tục tập.</Empty>
+			</section>
+		</>
+	);
+}
+
+function StoppedHomeRecovery({
+	token,
+	client,
+	live,
+	sessionId,
+}: {
+	token: string;
+	client: ReturnType<typeof homeClient>;
+	live: LiveHomeSession;
+	sessionId: number;
+}) {
+	const denied = isUnavailable(live.error);
+	const access = useQuery({
+		queryKey: ["home-recovery", token, sessionId],
+		queryFn: () => client.session(sessionId),
+		enabled: live.phase === "recover" && !denied,
+		retry: false,
+		refetchOnMount: "always",
+	});
+	if (denied || (access.isError && isUnavailable(access.error)))
+		return <UnavailableLink />;
+	if (live.phase === "recover" && access.isFetching) return <Loading />;
+	if (access.isError)
+		return (
+			<ErrorPanel error={access.error} retry={() => void access.refetch()} />
+		);
+	if (live.phase === "recover" && access.data?.status !== "in_progress")
+		return <UnavailableLink />;
+
+	return (
+		<>
+			<Heading
+				title="Hoàn tất buổi tập đã mở"
+				description="Đơn đã dừng. Bạn có thể kiểm tra và lưu phần đã ghi."
+			/>
+			<section className="panel">
+				{live.error && <ErrorPanel error={live.error} />}
+				{live.phase === "recover" && (
+					<Button onClick={() => void live.verify()}>
+						Mở lại buổi tập chưa xong
+					</Button>
+				)}
+				{live.phase === "verified" && (
+					<>
+						<p role="status">Đã tải {live.samples.length} mẫu đã lưu.</p>
+						<HomeFinish live={live} />
+					</>
+				)}
+				{live.phase === "finishing" && (
+					<p role="status">Đang xử lý buổi tập…</p>
+				)}
+				{live.phase === "done" && live.session && (
+					<HomeSaved session={live.session} />
+				)}
+			</section>
+		</>
+	);
+}
+
 export function HomeExercise({ token }: { token: string }) {
 	const query = useQuery(homePlanQuery(token));
+	const client = useMemo(() => homeClient(token), [token]);
+	const live = useLiveSession({ client, scope: `home:${token}:` });
 	const plan = query.data;
-	const inactive =
-		query.error instanceof ApiError && [404, 410].includes(query.error.status);
+	const inactive = isUnavailable(query.error);
 	// A plan that ends while this page is open keeps the page, so the session can close.
 	if (!plan)
 		return (
@@ -161,12 +245,18 @@ export function HomeExercise({ token }: { token: string }) {
 				{query.isPending ? (
 					<Loading />
 				) : inactive ? (
-					<>
-						<Heading title="Link tập không còn hiệu lực" />
-						<section className="panel">
-							<Empty>Hãy xin bác sĩ link mới để tiếp tục tập.</Empty>
-						</section>
-					</>
+					live.recoveryId &&
+					query.error instanceof ApiError &&
+					query.error.status === 410 ? (
+						<StoppedHomeRecovery
+							token={token}
+							client={client}
+							live={live}
+							sessionId={live.recoveryId}
+						/>
+					) : (
+						<UnavailableLink />
+					)
 				) : (
 					<ErrorPanel error={query.error} retry={() => void query.refetch()} />
 				)}
@@ -224,7 +314,7 @@ export function HomeExercise({ token }: { token: string }) {
 			{inactive && (
 				<Notice>Link tập không còn hiệu lực để bắt đầu buổi mới.</Notice>
 			)}
-			<HomeSession token={token} plan={plan} inactive={inactive} />
+			<HomeSession live={live} token={token} plan={plan} inactive={inactive} />
 		</Page>
 	);
 }

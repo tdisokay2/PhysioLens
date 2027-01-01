@@ -43,3 +43,15 @@ Nhánh `feature/phase-6-home-exercise-integration` bắt đầu từ `d4e998aa8c
 Huy tiếp tục đối chiếu góc, ROM, số lần lặp, mất tracking, độ tin cậy và bù trừ với dữ liệu tham chiếu được phép dùng. Benchmark MediaPipe, RTMPose, ViTPose và xác nhận ngưỡng/câu hướng dẫn thuộc đợt xác nhận chuyên môn. Phase 6 chưa có điểm benchmark mới hoặc kết quả nghiệm thu webcam vật lý riêng cho Home.
 
 **Kết luận · PASS cho tích hợp tự động trong phạm vi prototype.** Đề xuất duyệt merge commit cục bộ sau khi review. Checklist webcam Phase 6 và xác nhận chuyên môn còn mở.
+
+## Hồi quy khôi phục phiên sau khi dừng đơn
+
+Khi người tập tải lại trang Home trong cùng tab, API đơn có thể trả 410 trong khi phiên đang mở vẫn được phép kết thúc. Trang dùng ID phiên lưu trong tab để hỏi API phiên hiện có. Chỉ khi API xác nhận phiên đang mở mới hiện nút khôi phục. Người tập có thể đọc lại mẫu và hoàn tất từ phần đã lưu, không cần bật camera. Trang dừng đơn không hiện thông tin đơn, tùy chọn bắt đầu phiên hay điều khiển ghi mẫu. Khi kiểm tra phiên bị từ chối, trang hiển thị link không còn hiệu lực.
+
+Các route và quy tắc quyền của backend giữ nguyên. Phiên chỉ khôi phục được trước mốc sớm hơn giữa hạn token và thời điểm dừng cộng 15 phút, với token còn hiệu lực và đúng quyền sở hữu. Kiểm thử backend đặt đồng hồ đúng trước và tại cả hai mốc. Playwright chạy luồng dừng đơn, tải lại, khôi phục mẫu, hoàn tất và tải lại lần nữa. Ca UI hết hạn mô phỏng phản hồi 410 của API phiên, còn mốc hết hạn thật được kiểm tra ở backend.
+
+| Lệnh | Kết quả sau bản sửa |
+|---|---|
+| `python -m pytest -v` và `python -m ruff check .` | 114 ca qua, Ruff qua |
+| `npm run lint`, `npm test`, `npm run build` | Qua, gồm 23 ca unit test |
+| `npm run test:e2e` | 26 ca qua, 0 lỗi, 2 ca video thật bỏ qua vì chưa đặt `PHYSIOLENS_POSE_VIDEO` |
