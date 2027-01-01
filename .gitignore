@@ -40,3 +40,15 @@ recordings/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Pretrained weights (scripts/download_models.sh)
+/weights/
+
+# Kết quả eval (dẫn xuất từ dataset, không phân phối lại)
+/evaluation/outputs/
+
+# Runtime và model pose do frontend/scripts/prepare-pose.mjs tạo
+/frontend/public/mediapipe/
+
+DU_LIEU_KHAO_SAT/
+Tài nguyên về dữ liệu khảo sát*
