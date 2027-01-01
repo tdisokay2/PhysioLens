@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.models.rehabilitation import Base, RehabilitationSession
 from app.services.session_completion import summarize_session
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def initialize_schema(connection: Connection) -> None:
@@ -17,23 +17,32 @@ def initialize_schema(connection: Connection) -> None:
         raise RuntimeError(f"Database schema {version} is newer than this application")
     existing = set(inspect(connection).get_table_names())
     Base.metadata.create_all(connection)
-    if version < 1:
+    if version < SCHEMA_VERSION:
         if "rehabilitation_sessions" in existing:
-            upgrade_to_1(connection)
-        connection.exec_driver_sql("PRAGMA user_version = 1")
+            add_missing_columns(connection)
+            if version < 1:
+                assess_finished_sessions(connection)
+        connection.exec_driver_sql(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
-def upgrade_to_1(connection: Connection) -> None:
-    """Add the clinical columns, which are all nullable, and assess finished sessions."""
+def add_missing_columns(connection: Connection) -> None:
+    """Add the clinical and plan columns, which are all nullable, and their indexes."""
     for name in ("rehabilitation_sessions", "measurements"):
         table = Base.metadata.tables[name]
         present = {column["name"] for column in inspect(connection).get_columns(name)}
         for column in table.columns:
             if column.name not in present:
                 kind = column.type.compile(connection.dialect)
+                for key in column.foreign_keys:
+                    kind += f" REFERENCES {key.column.table.name} ({key.column.name})"
                 connection.exec_driver_sql(
                     f'ALTER TABLE {name} ADD COLUMN "{column.name}" {kind}'
                 )
+        for index in table.indexes:
+            index.create(connection, checkfirst=True)
+
+
+def assess_finished_sessions(connection: Connection) -> None:
     with Session(connection, join_transaction_mode="create_savepoint") as db:
         finished = select(RehabilitationSession).where(
             RehabilitationSession.status == "completed"

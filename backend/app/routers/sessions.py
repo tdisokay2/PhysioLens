@@ -90,6 +90,12 @@ def complete_session(
     session_id: Identifier, db: Database, payload: SessionComplete | None = None
 ) -> RehabilitationSession:
     session = require_open_session(db, session_id)
+    return complete_open_session(db, session, payload)
+
+
+def complete_open_session(
+    db: Database, session: RehabilitationSession, payload: SessionComplete | None
+) -> RehabilitationSession:
     ended_at = utc_now()
     if payload is not None and payload.ended_at is not None:
         ended_at = payload.ended_at.replace(tzinfo=None)
@@ -275,6 +281,12 @@ def report_safety_event(
 ) -> RehabilitationSession:
     """Record an emergency stop. Repeating the same kind is safe after a lost reply."""
     session = require_open_session(db, session_id)
+    return record_safety_event(db, session, payload)
+
+
+def record_safety_event(
+    db: Database, session: RehabilitationSession, payload: SafetyEventCreate
+) -> RehabilitationSession:
     kinds = {event.kind for event in session.safety_events}
     if payload.kind not in kinds:
         session.safety_events.append(SafetyEvent(**payload.model_dump()))

@@ -5,6 +5,9 @@ const origin = (
 ).replace(/\/$/, "");
 const config: NextConfig = {
 	devIndicators: false,
+	logging: {
+		incomingRequests: { ignore: [/^\/(?:api\/v1\/)?home(?:[/?]|$)/] },
+	},
 	async headers() {
 		// MediaPipe posts usage metrics to Google. Only this origin may be contacted.
 		return [
@@ -12,6 +15,15 @@ const config: NextConfig = {
 				source: "/:path*",
 				headers: [
 					{ key: "Content-Security-Policy", value: "connect-src 'self'" },
+				],
+			},
+			{
+				// The address of a home plan is its credential.
+				source: "/home/:path*",
+				headers: [
+					{ key: "Referrer-Policy", value: "no-referrer" },
+					{ key: "X-Robots-Tag", value: "noindex" },
+					{ key: "Cache-Control", value: "private, no-store" },
 				],
 			},
 			{

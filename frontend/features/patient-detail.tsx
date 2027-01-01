@@ -27,6 +27,7 @@ import {
 	inLocalDayRange,
 } from "@/lib/domain";
 import { exercisesQuery, patientQuery, sessionsQuery } from "@/lib/queries";
+import { ExercisePlans } from "./exercise-plans";
 import { DateFilters, SessionsTable } from "./session-history";
 
 export function PatientDetail({ id }: { id: number }) {
@@ -118,6 +119,10 @@ export function PatientDetail({ id }: { id: number }) {
 							<Empty>Chưa có phiên hoàn tất.</Empty>
 						)}
 					</section>
+					<ExercisePlans
+						patient={patient.data}
+						exercises={exercises.data ?? []}
+					/>
 					<section className="panel">
 						<div className="panel-head">
 							<div>

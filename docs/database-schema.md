@@ -5,6 +5,7 @@
 | `patients` | Hồ sơ giả lập, mã `patient_code` duy nhất, tên hiển thị, tuổi tùy chọn, bên bị ảnh hưởng và thời điểm tạo/cập nhật. SQLite bắt buộc `is_synthetic=true`. |
 | `exercises` | Danh mục động tác với mã `exercise_code` duy nhất, tên, khớp, kiểu chuyển động, mô tả tùy chọn và thời điểm tạo. API nhận gập/duỗi khuỷu và gấp/dạng vai, là các động tác có ngưỡng trong `clinical_rules.py`. |
 | `rehabilitation_sessions` | Khóa ngoại có chỉ mục tới bệnh nhân và động tác. Lưu bên đo, nguồn đo, thời điểm bắt đầu/kết thúc, trạng thái, cờ giả lập và số liệu tổng kết. |
+| `exercise_plans` | Đơn bài tập tại nhà: bệnh nhân, động tác, bên, góc đích, giới hạn an toàn, số lần mỗi buổi, số buổi mỗi tuần, tổng số buổi, token của link, hạn dùng và thời điểm dừng. Giá trị kê không sửa được. `rehabilitation_sessions.plan_id` trỏ tới đơn và chỉ có ở phiên tập tại nhà (phiên bản schema 2). |
 | `measurements` | Khóa ngoại tới phiên. Lưu thời gian tính từ đầu phiên, góc, ROM do nguồn báo cáo, số lần lặp tích lũy, tính hợp lệ, lý do lỗi, cờ giả lập và thời điểm tạo. Chỉ mục theo `(session_id, timestamp_ms)` phục vụ lịch sử. |
 | `safety_events` | Sự kiện dừng khẩn: `pain`, `limit_exceeded`, `user_stop`, kèm góc và thời điểm. Mỗi loại tối đa một lần trong một phiên. |
 | `doctor_reviews` | Quyết định của bác sĩ, giá trị bản nháp và kết luận. Trigger SQLite chặn sửa và xóa. |
@@ -32,3 +33,9 @@ Khi hoàn tất phiên, backend tạo **bản nháp** theo `app/services/clinica
 ## Khởi tạo
 
 FastAPI chạy `Base.metadata.create_all()` khi khởi động và bật khóa ngoại trên mỗi kết nối SQLite. Cách khởi tạo này bổ sung bảng còn thiếu và giữ dữ liệu hiện có. `app/database/schema.py` nâng cấp tệp cũ theo `PRAGMA user_version`. Phiên bản 1 thêm các cột đánh giá và tính bản nháp cho những phiên đã hoàn tất, không đổi số đo đã lưu. Docker lưu tệp tại `/data/physiolens.sqlite3` trên volume `sqlite-data`.
+
+## Nâng cấp SQLite ở Phase 6
+
+Schema v2 bổ sung `exercise_plans` và khóa ngoại nullable `rehabilitation_sessions.plan_id`, có chỉ mục tra cứu. Phiên của Phase 5B và dữ liệu cũ giữ `plan_id=null`. Backend và seed dùng chung bước khởi tạo dưới khóa SQLite. Từ v0, hệ thống bổ sung cột chất lượng và đánh giá phiên đã hoàn tất từ mẫu đã lưu, rồi nâng lên v2. Từ v1, hệ thống chỉ bổ sung cấu trúc phục vụ đơn. File có `user_version` mới hơn phiên bản hỗ trợ bị từ chối trước khi có thay đổi schema.
+
+Sao lưu bằng SQLite Backup API khi hệ thống hoạt động. Thử phục hồi vào một tệp riêng, chạy `PRAGMA quick_check` và `PRAGMA foreign_key_check`, rồi xác minh số hồ sơ, phiên và mẫu trước khi chuyển đường dẫn ứng dụng. Giữ bản sao cục bộ trong nơi có quyền phù hợp. Khi quay về bản chỉ hiểu v1, dùng bản sao v1 để tránh mở nhầm tệp đã nâng cấp.

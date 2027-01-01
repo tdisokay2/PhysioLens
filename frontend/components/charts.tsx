@@ -17,7 +17,7 @@ import {
 	angle,
 	calendarDateLabel,
 	dateLabel,
-	type Measurement,
+	type MeasurementInput,
 	number,
 	type Session,
 	timelinePoints,
@@ -160,7 +160,7 @@ export function AngleChart({
 	samples,
 	live = false,
 }: {
-	samples: Measurement[];
+	samples: MeasurementInput[];
 	live?: boolean;
 }) {
 	const reduced = useReducedMotion();

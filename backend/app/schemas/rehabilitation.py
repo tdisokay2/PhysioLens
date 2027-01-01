@@ -115,6 +115,10 @@ class ExerciseCreate(ExerciseFields, APIRequest):
         return self
 
 
+def available_for_measurement(code: str, joint: str, movement: str) -> bool:
+    return code in EXERCISE_CODES and code == f"{joint}_{movement}"
+
+
 class ExerciseResponse(ExerciseFields, APIResponse):
     id: int
     created_at: StoredTimestamp
@@ -122,9 +126,8 @@ class ExerciseResponse(ExerciseFields, APIResponse):
     @computed_field
     @property
     def available_for_measurement(self) -> bool:
-        return (
-            self.exercise_code in EXERCISE_CODES
-            and self.exercise_code == f"{self.joint}_{self.movement_type}"
+        return available_for_measurement(
+            self.exercise_code, self.joint, self.movement_type
         )
 
 
@@ -138,6 +141,51 @@ class SessionCreate(APIRequest):
         Annotated[float, Field(gt=0, le=180, allow_inf_nan=False)] | None
     ) = None
     started_at: InputTimestamp | None = None
+
+
+PlanState = Literal["active", "completed", "expired", "stopped"]
+PlanAngle = Annotated[float, Field(strict=True, gt=0, le=180, allow_inf_nan=False)]
+
+
+class PlanFields(BaseModel):
+    side: Side
+    target_angle_deg: PlanAngle
+    safety_limit_deg: PlanAngle | None = None
+    repetitions: Annotated[int, Field(strict=True, ge=1, le=50)]
+    sessions_per_week: Annotated[int, Field(strict=True, ge=1, le=21)]
+    total_sessions: Annotated[int, Field(strict=True, ge=1, le=100)]
+
+
+class PlanCreate(PlanFields, APIRequest):
+    patient_id: Annotated[Identifier, Field(strict=True)]
+    exercise_id: Annotated[Identifier, Field(strict=True)]
+
+
+class PlanProgress(APIResponse):
+    done: int
+    full: int
+    expected: int
+    last_7_days: int
+    last_session_at: StoredTimestamp | None
+    best_angle_deg: float | None
+
+
+class HomePlanResponse(PlanFields, APIResponse):
+    """What the patient's link shows. It names neither the patient nor the doctor."""
+
+    exercise: ExerciseResponse
+    state: PlanState
+    on_hold: bool
+    expires_at: StoredTimestamp
+    progress: PlanProgress
+
+
+class PlanResponse(HomePlanResponse):
+    id: int
+    patient_id: int
+    token: str
+    stopped_at: StoredTimestamp | None
+    created_at: StoredTimestamp
 
 
 class SessionComplete(APIRequest):
@@ -189,6 +237,7 @@ class DoctorReviewResponse(APIResponse):
 
 class SessionResponse(APIResponse):
     id: int
+    plan_id: int | None
     patient_id: int
     exercise_id: int
     side: Side
@@ -216,6 +265,15 @@ class SessionResponse(APIResponse):
     reviews: list[DoctorReviewResponse]
     created_at: StoredTimestamp
     updated_at: StoredTimestamp
+
+
+class HomeSessionResponse(APIResponse):
+    id: int
+    status: SessionStatus
+    safety_limit_deg: float | None
+    repetitions: int
+    assessed_angle_deg: float | None
+    needs_review: bool
 
 
 class MeasurementFields(BaseModel):
@@ -260,12 +318,14 @@ class MeasurementBatch(APIRequest):
     measurements: list[MeasurementCreate] = Field(min_length=1, max_length=100)
 
 
-class MeasurementResponse(MeasurementFields, APIResponse):
-    id: int
-    session_id: int
-    created_at: StoredTimestamp
-
+class HomeMeasurementResponse(MeasurementFields, APIResponse):
     @field_serializer("angle_deg")
     def serialize_angle(self, angle_deg: float | None) -> float | None:
         # Earlier Phase 2 builds accepted angles on invalid measurements.
         return angle_deg if self.measurement_valid else None
+
+
+class MeasurementResponse(HomeMeasurementResponse):
+    id: int
+    session_id: int
+    created_at: StoredTimestamp

@@ -30,6 +30,7 @@ import {
 } from "@/components/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { api } from "@/lib/api";
 import type { FrameSource } from "@/lib/camera-recording";
 import {
 	angle,
@@ -39,7 +40,7 @@ import {
 	observedROM,
 	type MeasureType,
 	measureTypeLabel,
-	type SafetyKind,
+	safetyStopLabel,
 	type Session,
 	type Side,
 	sessionDuration,
@@ -50,12 +51,6 @@ import { Assessment } from "./assessment";
 import { CameraWorkspace } from "./camera-workspace";
 import { useLiveSession } from "./use-live-session";
 import { useMonitorView } from "./use-monitor-view";
-
-const stopMessages: Record<SafetyKind, string> = {
-	pain: "Đã dừng vì người bệnh báo đau.",
-	limit_exceeded: "Đã dừng vì góc vượt giới hạn an toàn.",
-	user_stop: "Đã dừng khẩn cấp.",
-};
 
 function SessionClock({
 	session,
@@ -95,7 +90,7 @@ export function Live({
 }) {
 	const patients = useQuery(patientsQuery());
 	const exercises = useQuery(exercisesQuery());
-	const live = useLiveSession(recover);
+	const live = useLiveSession({ recover, client: api });
 	const { monitor, toggle, mode, changeMode } = useMonitorView();
 	const [source, setSource] = useState<"mock" | "camera">("mock");
 	const [frames, setFrames] = useState<{ record: FrameSource }>();
@@ -246,17 +241,20 @@ export function Live({
 						}
 						onClick={() => {
 							if (chosenPatient && chosenExercise)
-								void live.start(
-									{
-										patient_id: chosenPatient.id,
-										exercise_id: chosenExercise.id,
-										side: chosenSide,
-										measurement_source: source,
-										measure_type: measureType,
-										safety_limit_deg: limitDeg,
-									},
-									frames?.record,
-								);
+								void live.start({
+									create: () =>
+										api.start({
+											patient_id: chosenPatient.id,
+											exercise_id: chosenExercise.id,
+											side: chosenSide,
+											measurement_source: source,
+											measure_type: measureType,
+											safety_limit_deg: limitDeg,
+										}),
+									...(camera
+										? { frames: frames?.record }
+										: { mockExercise: chosenExercise.id }),
+								});
 						}}
 					>
 						<Play size={16} /> {busy ? "Đang khởi tạo…" : "Bắt đầu đo"}
@@ -277,7 +275,7 @@ export function Live({
 				<p role="alert" className="assessment-alert" data-urgent="true">
 					<OctagonAlert size={17} aria-hidden="true" />
 					<span>
-						{stopMessages[live.stopped]}{" "}
+						{safetyStopLabel[live.stopped]}{" "}
 						{finished
 							? "Phiên đã vào danh sách chờ bác sĩ."
 							: "Đang gửi cảnh báo vào danh sách chờ bác sĩ."}
@@ -364,7 +362,7 @@ export function Live({
 				</Filter>
 			)}
 			{session && ["playing", "ready", "verified"].includes(live.phase) && (
-				<Button onClick={live.complete}>
+				<Button onClick={() => live.complete()}>
 					<Square size={15} />{" "}
 					{live.phase === "playing" ? "Dừng và hoàn tất" : "Hoàn tất phiên"}
 				</Button>

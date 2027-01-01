@@ -1,10 +1,14 @@
 import type {
 	DashboardCounts,
 	Exercise,
+	HomePlan,
+	HomeSession,
 	Measurement,
 	MeasurementInput,
 	Patient,
 	PatientInput,
+	Plan,
+	PlanInput,
 	ReviewInput,
 	SafetyEventInput,
 	Session,
@@ -38,6 +42,7 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
 		const messages: Record<number, string> = {
 			404: "Không tìm thấy bản ghi.",
 			409: "Bản ghi đã tồn tại hoặc trạng thái vừa thay đổi.",
+			410: "Link tập không còn hiệu lực.",
 			422: "Dữ liệu gửi lên không hợp lệ. Hãy kiểm tra thông tin và thời điểm ghi.",
 		};
 		throw new ApiError(
@@ -92,4 +97,39 @@ export const api = {
 		mutate<Session>(`/sessions/${id}/safety-events`, "POST", event),
 	review: (id: number, review: ReviewInput) =>
 		mutate<Session>(`/sessions/${id}/reviews`, "POST", review),
+	plans: (patient: number) => request<Plan[]>(`/patients/${patient}/plans`),
+	createPlan: (input: PlanInput) => mutate<Plan>("/plans", "POST", input),
+	stopPlan: (id: number) => mutate<Plan>(`/plans/${id}/stop`, "POST", {}),
+	replacePlanLink: (id: number) =>
+		mutate<Plan>(`/plans/${id}/link`, "POST", {}),
+	homePlan: (token: string) => request<HomePlan>(`/home/${token}`),
+	startHome: (token: string) =>
+		mutate<HomeSession>(`/home/${token}/sessions`, "POST", {}),
 };
+
+/** Everything a running session needs from the server. */
+export type SessionClient<T extends HomeSession = Session> = {
+	measurements: (id: number) => Promise<MeasurementInput[]>;
+	saveAll: (
+		id: number,
+		samples: MeasurementInput[],
+	) => Promise<MeasurementInput[]>;
+	session: (id: number) => Promise<T>;
+	complete: (id: number, pain?: boolean) => Promise<T>;
+	reportSafety: (id: number, event: SafetyEventInput) => Promise<T>;
+};
+
+/** The same calls, limited to the sessions of one plan. */
+export function homeClient(token: string): SessionClient<HomeSession> {
+	const url = (id: number) => `/home/${token}/sessions/${id}`;
+	return {
+		session: (id) => request(url(id)),
+		measurements: (id) => request(`${url(id)}/measurements`),
+		saveAll: (id, measurements) =>
+			mutate(`${url(id)}/measurements/batch`, "POST", { measurements }),
+		complete: (id, pain) =>
+			mutate(`${url(id)}/complete`, "PATCH", { pain_reported: pain }),
+		reportSafety: (id, event) =>
+			mutate(`${url(id)}/safety-events`, "POST", event),
+	};
+}

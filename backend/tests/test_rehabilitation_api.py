@@ -85,6 +85,7 @@ def test_tables_and_foreign_keys(client: TestClient) -> None:
         "measurements",
         "safety_events",
         "doctor_reviews",
+        "exercise_plans",
     }
     assert {
         fk["referred_table"]
@@ -92,6 +93,7 @@ def test_tables_and_foreign_keys(client: TestClient) -> None:
     } == {
         "patients",
         "exercises",
+        "exercise_plans",
     }
     assert (
         schema.get_foreign_keys("measurements")[0]["referred_table"]
@@ -462,7 +464,7 @@ def test_cors_and_openapi(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
     assert (
         sum(len(methods) for path, methods in paths.items() if path.startswith(API))
-        == 18
+        == 29
     )
 
 
