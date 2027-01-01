@@ -81,6 +81,46 @@ const close = (actual, expected, tolerance = 1e-6) =>
 		`${actual} should be ${expected}`,
 	);
 
+test("selects the anatomical left and right elbow independently", () => {
+	const body = Array.from({ length: 33 }, () => ({
+		x: 0,
+		y: 0,
+		visibility: 0,
+	}));
+	for (const [index, x, y] of [
+		[11, 0.7, 0.3],
+		[13, 0.7, 0.5],
+		[15, 0.7, 0.7],
+		[12, 0.3, 0.3],
+		[14, 0.3, 0.5],
+		[16, 0.15, 0.5],
+	]) {
+		body[index] = { x, y, visibility: 0.95 };
+	}
+	for (const [side, expected] of [
+		["left", 0],
+		["right", 90],
+	]) {
+		const code = "elbow_flexion";
+		const { landmarks, posture } = readPose(
+			body,
+			[],
+			code,
+			side,
+			WIDTH,
+			HEIGHT,
+		);
+		const reading = createJointTracker(code).update(
+			landmarks,
+			0,
+			WIDTH,
+			HEIGHT,
+			posture,
+		);
+		close(reading.angleDeg, expected);
+	}
+});
+
 test("shoulder angles are measured against the trunk in both views", () => {
 	for (const raise of [0, 45, 90, 135, 168.5]) {
 		close(track("shoulder_flexion", { raise }).angleDeg, raise);

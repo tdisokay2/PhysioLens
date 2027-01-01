@@ -61,7 +61,7 @@ Khi tích hợp nguồn của Huy, adapter thay iterator mock bằng các phép 
 
 Các ngưỡng nằm trong `TRACKER` của `frontend/lib/joint-tracker.ts`. Đây là giá trị đề xuất, chưa được hiệu chỉnh trên dữ liệu có ground truth. Khi thay đổi, cập nhật cả `evaluation/metrics.py`.
 
-`frontend/lib/camera-recording.ts` lưu một mẫu mỗi 200 ms. Các khung có góc nhỏ nhất hoặc lớn nhất mới, lần lặp mới hoặc thay đổi trạng thái theo dõi được lưu ngay, để tổng kết của máy chủ khớp với màn hình. Các mẫu được gửi nối tiếp. Khi hàng đợi quá 150 mẫu, phiên dừng nhận mẫu mới và lưu nốt phần đã nhận. Nếu một lần ghi lỗi, phiên dừng và người dùng kiểm tra lại dữ liệu trên máy chủ, vì API chưa có khóa chống ghi trùng.
+`frontend/lib/camera-recording.ts` giữ một mẫu mỗi khoảng 200 ms, cùng cực trị ROM mới, lần lặp mới và thay đổi trạng thái theo dõi hoặc bù trừ. Hàng đợi gửi các lô nối tiếp. Khi hàng đợi đạt giới hạn 150 mẫu, phiên dừng nhận khung và lưu nốt mẫu đã nhận. Timestamp của camera tăng nghiêm ngặt và số lần lặp tích lũy không giảm. API xác nhận lại một lô đã lưu nếu mọi trường của từng mẫu đều trùng. Client thử gửi lại cùng lô một lần khi mất phản hồi hoặc nhận lỗi máy chủ. Nếu vẫn lỗi, người dùng kiểm tra dữ liệu máy chủ và hoàn tất phần đã lưu.
 
 Chỉ bắt đầu được phiên khi engine đã sẵn sàng. Khi camera hoặc engine dừng giữa phiên, các mẫu trước đó được giữ và người dùng có thể hoàn tất phiên.
 

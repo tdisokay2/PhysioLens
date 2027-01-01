@@ -55,6 +55,8 @@ export function usePoseEngine(
 			setReading(undefined);
 			draw(null);
 			recording.current?.listener.end();
+			adapter.current = null;
+			void engine.dispose();
 		};
 		const schedule = () => {
 			if (!active) return;

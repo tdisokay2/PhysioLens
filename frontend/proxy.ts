@@ -10,13 +10,17 @@ export function proxy(request: NextRequest) {
 	const password = process.env.PHYSIOLENS_SITE_PASSWORD;
 	const key = process.env.PHYSIOLENS_API_KEY;
 	if (process.env.VERCEL && (!password || !key))
-		return new NextResponse("Site is not configured.", { status: 503 });
+		return new NextResponse("Site is not configured.", {
+			status: 503,
+			headers: { "Cache-Control": "private, no-store" },
+		});
 	if (password) {
 		const expected = `Basic ${Buffer.from(`physiolens:${password}`).toString("base64")}`;
 		if (!same(request.headers.get("authorization") ?? "", expected))
 			return new NextResponse("Cần đăng nhập để xem trang này.", {
 				status: 401,
 				headers: {
+					"Cache-Control": "private, no-store",
 					"Content-Type": "text/plain; charset=utf-8",
 					"WWW-Authenticate": 'Basic realm="PhysioLens", charset="UTF-8"',
 				},
@@ -24,11 +28,14 @@ export function proxy(request: NextRequest) {
 	}
 	const headers = new Headers(request.headers);
 	headers.delete("x-physiolens-key");
-	if (request.nextUrl.pathname.startsWith("/api/v1/")) {
+	const path = request.nextUrl.pathname;
+	if (path === "/api/v1" || path.startsWith("/api/v1/")) {
 		headers.delete("authorization");
 		if (key) headers.set("x-physiolens-key", key);
 	}
-	return NextResponse.next({ request: { headers } });
+	const response = NextResponse.next({ request: { headers } });
+	if (password) response.headers.set("Cache-Control", "private, no-store");
+	return response;
 }
 
 export const config = {

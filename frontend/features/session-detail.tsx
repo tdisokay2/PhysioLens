@@ -22,13 +22,13 @@ import {
 	sideLabel,
 	vietnamTimeLabel,
 } from "@/lib/domain";
-import { Assessment, ReviewPanel } from "./assessment";
 import {
 	exercisesQuery,
 	measurementsQuery,
 	patientQuery,
 	sessionQuery,
 } from "@/lib/queries";
+import { Assessment, ReviewPanel } from "./assessment";
 
 export function SessionDetail({ id }: { id: number }) {
 	const session = useQuery(sessionQuery(id));
@@ -65,14 +65,20 @@ export function SessionDetail({ id }: { id: number }) {
 						title={`Phiên đo #${id}`}
 						description={`${exerciseLabel(exercise)} · Bên ${sideLabel[data.side].toLowerCase()}`}
 					>
-						{data.status === "in_progress" &&
-							data.measurement_source === "mock" && (
-								<Button asChild>
-									<Link href={`/sessions/new?recover=${id}`}>
-										Mở phiên đang diễn ra
-									</Link>
-								</Button>
-							)}
+						{data.status === "in_progress" && (
+							<Button asChild>
+								<Link href={`/sessions/new?recover=${id}`}>
+									Mở phiên đang diễn ra
+								</Link>
+							</Button>
+						)}
+						{data.status === "completed" && (
+							<Button asChild variant="outline">
+								<a href={`/api/v1/sessions/${id}/export.csv`} download>
+									Xuất CSV
+								</a>
+							</Button>
+						)}
 					</Heading>
 					<section className="panel">
 						<div className="panel-head">

@@ -34,7 +34,12 @@ function createPoseWorker() {
 					return;
 				}
 				waiting = { resolve, reject };
-				worker.postMessage(request, transfer);
+				try {
+					worker.postMessage(request, transfer);
+				} catch (cause) {
+					waiting = undefined;
+					reject(cause);
+				}
 			});
 		},
 		close() {
@@ -65,15 +70,16 @@ export function createMediaPipeAdapter(): PoseAdapter<HTMLVideoElement> {
 		},
 		reset,
 		async processFrame(video, timestampMs) {
-			if (!worker) throw new Error("Pose engine is not initialized");
+			const activeWorker = worker;
+			if (!activeWorker) throw new Error("Pose engine is not initialized");
 			// A reset during inference must not leak this frame into the new tracker.
 			const current = tracker;
 			const { exerciseCode, side } = context;
 			const image = await createImageBitmap(video);
 			const { width, height } = image;
-			const pose = await worker.send({ type: "frame", image, timestampMs }, [
-				image,
-			]);
+			const pose = await activeWorker
+				.send({ type: "frame", image, timestampMs }, [image])
+				.finally(() => image.close());
 			if (!pose) return current.update([], timestampMs, width, height);
 			const { landmarks, posture } = readPose(
 				pose.body,

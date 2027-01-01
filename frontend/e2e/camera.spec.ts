@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 
 declare global {
@@ -377,6 +378,59 @@ test("records tracking loss as invalid camera samples and completes the session"
 			invalid_reason: "missing_landmark",
 			is_synthetic: false,
 		});
+	await page.getByRole("link", { name: "Xem phiên đã lưu" }).click();
+	const exportLink = page.getByRole("link", { name: "Xuất CSV" });
+	const downloaded = page.waitForEvent("download");
+	await exportLink.click();
+	const file = await downloaded;
+	expect(file.suggestedFilename()).toBe(`physiolens-session-${session.id}.csv`);
+	const csv = await readFile(await file.path(), "utf8");
+	expect(csv).toContain("timestamp_ms,angle_deg,rom_deg,repetitions");
+	expect(csv).toContain(",0,false,missing_landmark,false,");
+	await page.reload();
+	await expect(exportLink).toBeVisible();
+});
+
+test("a camera batch with a lost response retries without persisting duplicates", async ({
+	page,
+}) => {
+	let lost: number[] = [];
+	let retried = false;
+	await page.route("**/measurements/batch", async (route) => {
+		const input: { measurements: { timestamp_ms: number }[] } = route
+			.request()
+			.postDataJSON();
+		const timestamps = input.measurements.map((sample) => sample.timestamp_ms);
+		if (!lost.length) {
+			const upstream = await route.fetch();
+			expect(upstream.status()).toBe(201);
+			lost = timestamps;
+			await route.abort("failed");
+		} else {
+			if (!retried) {
+				expect(timestamps).toEqual(lost);
+				retried = true;
+			}
+			await route.continue();
+		}
+	});
+	await openCamera(page);
+	await page.getByRole("button", { name: "Bật camera" }).click();
+	await choosePatientAndExercise(page);
+	await page.getByRole("button", { name: "Bắt đầu đo" }).click();
+	await expect(page.getByTestId("camera-saved-count")).toHaveText(
+		/^[2-9] mẫu/,
+		{ timeout: 20_000 },
+	);
+	await page.getByRole("button", { name: "Dừng và hoàn tất" }).click();
+	await expect(page.getByText("Phiên đã hoàn tất")).toBeVisible();
+	const { samples } = await savedSession(page);
+	const times = samples.map(
+		(sample: { timestamp_ms: number }) => sample.timestamp_ms,
+	);
+	expect(retried).toBe(true);
+	expect(times.slice(0, lost.length)).toEqual(lost);
+	expect(new Set(times).size).toBe(times.length);
 });
 
 test("a camera that disconnects while measuring keeps the saved samples", async ({

@@ -105,8 +105,8 @@ export function createMeasurementMapper() {
 /**
  * Saves samples in order, one request at a time. Each request carries everything queued
  * during the previous one, so a slow connection does not build a backlog. Resolves after every accepted sample is saved,
- * once the signal aborts, the source ends, or the queue is full. Rejects on the first
- * failed write, because the API has no idempotency key that would make a retry safe.
+ * once the signal aborts, the source ends, or the queue is full. The caller may retry
+ * the same batch before giving up and reconciling the session with the server.
  */
 export function recordMeasurements(
 	source: FrameSource,
@@ -121,11 +121,17 @@ export function recordMeasurements(
 	let reason: "stopped" | "ended" | "backlog" | undefined;
 	let wake = () => {};
 	let unsubscribe: (() => void) | undefined;
+	let lastTimestamp = -1;
+
+	function detach() {
+		unsubscribe?.();
+		unsubscribe = undefined;
+	}
 
 	function finish(why: NonNullable<typeof reason>) {
 		if (reason) return;
 		reason = why;
-		unsubscribe?.();
+		detach();
 		queue.push(...sampler.flush());
 		wake();
 	}
@@ -144,21 +150,24 @@ export function recordMeasurements(
 			}
 		} finally {
 			reason ??= "ended";
-			unsubscribe?.();
+			detach();
 			signal.removeEventListener("abort", stop);
 		}
 	}
 
 	unsubscribe = source({
 		frame(result, timestampMs) {
-			if (reason) return;
+			const timestamp = Math.max(0, Math.floor(timestampMs));
+			if (reason || !Number.isFinite(timestamp) || timestamp <= lastTimestamp)
+				return;
+			lastTimestamp = timestamp;
 			queue.push(...sampler.push(map(result, timestampMs)));
 			if (queue.length >= maxQueue) finish("backlog");
 			else if (queue.length) wake();
 		},
 		end: () => finish("ended"),
 	});
-	if (reason) unsubscribe();
+	if (reason) detach();
 	if (signal.aborted) stop();
 	else signal.addEventListener("abort", stop, { once: true });
 	return drain();

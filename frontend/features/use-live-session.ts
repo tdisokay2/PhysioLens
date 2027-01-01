@@ -166,7 +166,19 @@ export function useLiveSession(recover?: number) {
 									},
 								}),
 							controller.signal,
-							(batch) => save(() => api.saveAll(id, batch)),
+							(batch) =>
+								save(async () => {
+									try {
+										return await api.saveAll(id, batch);
+									} catch (cause) {
+										if (
+											!(cause instanceof ApiError) ||
+											(cause.status !== 0 && cause.status < 500)
+										)
+											throw cause;
+										return api.saveAll(id, batch);
+									}
+								}),
 							saved,
 						).then((reason) => {
 							if (mounted.current && reason !== "stopped")
@@ -185,7 +197,7 @@ export function useLiveSession(recover?: number) {
 			const rejection =
 				cause instanceof ApiError && [404, 409, 422].includes(cause.status);
 			if (!created && rejection) sessionStorage.removeItem(uncertainStart);
-			if (mounted.current) {
+			if (mounted.current && !completing.current) {
 				setError(
 					cause instanceof Error ? cause : new Error("Không thể ghi phiên."),
 				);
@@ -199,7 +211,8 @@ export function useLiveSession(recover?: number) {
 					pendingPlayback.delete(created.id);
 				refresh(created.id);
 			}
-			if (!stream.current?.signal.aborted) {
+			if (!completing.current) {
+				stream.current = null;
 				locked.current = false;
 				sessionStorage.removeItem(writing);
 			}

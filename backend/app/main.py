@@ -35,21 +35,30 @@ app = FastAPI(title="PhysioLens API", version="0.1.0", lifespan=lifespan)
 async def require_api_key(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
+    if request.url.path == "/health":
+        return await call_next(request)
+
     expected = request.app.state.api_key
-    if expected is not None and request.url.path != "/health":
+    if expected is not None:
         given = request.headers.get("x-physiolens-key", "")
         if not secrets.compare_digest(
             given.encode(), expected.get_secret_value().encode()
         ):
-            return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
-    return await call_next(request)
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Unauthorized"},
+                headers={"Cache-Control": "private, no-store"},
+            )
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=Settings().cors_origins,
     allow_methods=["GET", "POST", "PATCH"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "X-PhysioLens-Key"],
 )
 app.include_router(catalog.router, prefix="/api/v1")
 app.include_router(sessions.router, prefix="/api/v1")

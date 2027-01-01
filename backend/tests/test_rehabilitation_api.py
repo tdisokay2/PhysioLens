@@ -1,5 +1,7 @@
 from collections.abc import Iterator
+from csv import DictReader
 from datetime import datetime
+from io import StringIO
 from pathlib import Path
 
 import pytest
@@ -398,6 +400,12 @@ def test_cancelled_session_rejects_writes(client: TestClient, session_url: str) 
     assert (
         client.post(f"{session_url}/measurements", json=MEASUREMENT).status_code == 409
     )
+    assert (
+        client.post(
+            f"{session_url}/measurements/batch", json={"measurements": [MEASUREMENT]}
+        ).status_code == 409
+    )
+    assert client.get(f"{session_url}/export.csv").status_code == 409
 
 
 def test_camera_and_mock_provenance(
@@ -450,7 +458,7 @@ def test_cors_and_openapi(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
     assert (
         sum(len(methods) for path, methods in paths.items() if path.startswith(API))
-        == 17
+        == 18
     )
 
 
@@ -472,3 +480,145 @@ def test_batch_saves_every_sample_or_none(client: TestClient, session_url: str) 
     client.patch(f"{session_url}/complete")
     closed = client.post(f"{url}/batch", json={"measurements": samples})
     assert closed.status_code == 409
+
+
+def test_camera_batch_retry_is_idempotent_and_conflicts_are_atomic(
+    client: TestClient, session_payload: dict
+) -> None:
+    response = client.post(
+        f"{API}/sessions", json=session_payload | {"measurement_source": "camera"}
+    )
+    session_id = response.json()["id"]
+    url = f"{API}/sessions/{session_id}/measurements"
+    first, second, third = [
+        MEASUREMENT | {"is_synthetic": False, "timestamp_ms": ms, "repetitions": count}
+        for ms, count in ((0, 0), (200, 1), (400, 1))
+    ]
+    assert (
+        client.post(f"{url}/batch", json={"measurements": [second, first]}).status_code
+        == 422
+    )
+    assert (
+        client.post(f"{url}/batch", json={"measurements": [first, first]}).status_code
+        == 422
+    )
+    assert client.get(url).json() == []
+
+    batch = {"measurements": [first, second]}
+    initial = client.post(f"{url}/batch", json=batch)
+    assert initial.status_code == 201
+    assert client.post(f"{url}/batch", json=batch).json() == initial.json()
+    assert client.post(url, json=second).json() == initial.json()[1]
+    assert client.post(url, json=first | {"timestamp_ms": 100}).status_code == 409
+    assert client.post(url, json=second | {"angle_deg": 90}).status_code == 409
+    assert client.post(url, json=third | {"repetitions": 0}).status_code == 422
+    assert (
+        client.post(f"{url}/batch", json={"measurements": [second, third]}).status_code
+        == 409
+    )
+    assert client.get(url).json() == initial.json()
+    assert client.post(url, json=third).status_code == 201
+    assert client.patch(f"{API}/sessions/{session_id}/complete").status_code == 200
+    assert client.post(f"{url}/batch", json=batch).status_code == 409
+
+
+@pytest.mark.parametrize("source", ["camera", "mock"])
+def test_csv_exports_persisted_samples_with_precision_and_provenance(
+    client: TestClient, session_payload: dict, source: str
+) -> None:
+    name = '  =Gập khuỷu tay, "trái"'
+    exercise = client.post(
+        f"{API}/exercises",
+        json=EXERCISE | {"exercise_code": "csv-elbow", "name": name},
+    )
+    assert exercise.status_code == 201
+    created = client.post(
+        f"{API}/sessions",
+        json=session_payload
+        | {
+            "exercise_id": exercise.json()["id"],
+            "measurement_source": source,
+            "side": "left",
+        },
+    )
+    sid = created.json()["id"]
+    url = f"{API}/sessions/{sid}"
+    csv_url = f"{url}/export.csv"
+    assert client.get(csv_url).status_code == 409
+    synthetic = source == "mock"
+    sample = MEASUREMENT | {"is_synthetic": synthetic, "repetitions": 0}
+    samples = [
+        sample | {"timestamp_ms": 0, "angle_deg": 0, "rom_deg": 0, "confidence": 0.92},
+        sample
+        | {
+            "timestamp_ms": 200,
+            "angle_deg": 78.123456789,
+            "rom_deg": 78.123456789,
+            "repetitions": 1,
+            "compensation": "none",
+            "plane_offset_deg": 2.125,
+            "trunk_lean_deg": 3.25,
+        },
+        sample
+        | {
+            "timestamp_ms": 400,
+            "angle_deg": None,
+            "rom_deg": None,
+            "measurement_valid": False,
+            "invalid_reason": "@Mất dấu",
+            "repetitions": 1,
+        },
+    ]
+    assert (
+        client.post(
+            f"{url}/measurements/batch", json={"measurements": samples}
+        ).status_code
+        == 201
+    )
+    result = client.patch(f"{url}/complete")
+    assert result.status_code == 200
+    assert result.json()["rom_deg"] == 78.123456789
+    assert result.json()["repetitions"] == 1
+
+    download = client.get(csv_url)
+    assert download.status_code == 200
+    assert download.headers["content-type"] == "text/csv; charset=utf-8"
+    assert (
+        download.headers["content-disposition"]
+        == f'attachment; filename="physiolens-session-{sid}.csv"'
+    )
+    assert download.headers["cache-control"] == "private, no-store"
+    assert download.content.startswith(b"\xef\xbb\xbf")
+    rows = list(DictReader(StringIO(download.content.decode("utf-8-sig"))))
+    assert [row["timestamp_ms"] for row in rows] == ["0", "200", "400"]
+    for row in rows:
+        assert row["session_id"] == str(sid)
+        assert row["exercise_code"] == "csv-elbow"
+        assert row["exercise"] == "'" + name.lstrip()
+        assert row["side"] == "left"
+        assert row["measurement_source"] == source
+        assert (
+            row["session_is_synthetic"] == row["is_synthetic"] == str(synthetic).lower()
+        )
+    assert float(rows[0]["angle_deg"]) == 0
+    assert rows[0]["confidence"] == "0.92"
+    assert rows[1]["angle_deg"] == rows[1]["rom_deg"] == "78.123456789"
+    assert rows[1]["repetitions"] == "1"
+    assert rows[1]["compensation"] == "none"
+    assert rows[1]["plane_offset_deg"] == "2.125"
+    assert rows[1]["trunk_lean_deg"] == "3.25"
+    assert rows[2]["angle_deg"] == rows[2]["rom_deg"] == ""
+    assert rows[2]["measurement_valid"] == "false"
+    assert rows[2]["invalid_reason"] == "'@Mất dấu"
+
+
+def test_empty_completed_csv_preserves_session_metadata(
+    client: TestClient, session_url: str
+) -> None:
+    assert client.patch(f"{session_url}/complete").status_code == 200
+    download = client.get(f"{session_url}/export.csv")
+    (row,) = DictReader(StringIO(download.content.decode("utf-8-sig")))
+    assert row["session_id"] == session_url.rsplit("/", 1)[-1]
+    assert row["session_is_synthetic"] == "true"
+    assert row["timestamp_ms"] == row["measurement_valid"] == ""
+    assert client.get(f"{API}/sessions/99999/export.csv").status_code == 404

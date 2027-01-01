@@ -25,7 +25,7 @@ Dương và Huy chịu trách nhiệm chính cho MVP và các mốc bàn giao. V
 
 Nhóm đã nhận tài liệu khảo sát và tài liệu nghiệp vụ từ ban tổ chức. Tài liệu cung cấp bối cảnh quy trình thực tế, ranh giới hệ thống, yêu cầu bảo mật, quy tắc nghiệp vụ và các tình huống giả lập để tham khảo. Việc nhận tài liệu không cấp quyền truy cập số liệu đo của bệnh nhân thật.
 
-[Hồ sơ demo và phép đo mô phỏng](datasets/README.md) là dữ liệu giả lập. Số đo do AI tính từ khung hình webcam là nguồn `camera`. Chế độ camera hiện chỉ xem trước ở giai đoạn 5A.
+[Hồ sơ demo và phép đo mô phỏng](datasets/README.md) là dữ liệu giả lập. Chế độ camera dùng MediaPipe Pose Landmarker Full trong trình duyệt để đo khuỷu và vai, lưu mẫu nguồn `camera` và mở lại phiên đã lưu. Khung hình webcam chỉ được xử lý tại trình duyệt. Phiên hoàn tất có thể xuất CSV.
 
 ## Cấu trúc
 
@@ -57,7 +57,7 @@ py -3.13 -m venv .venv
 
 Kiểm tra API tại `http://localhost:8000/docs` hoặc chạy `curl.exe -fsS http://localhost:8000/health`. Kết quả mong đợi là HTTP 200 và `{"status":"ok"}`.
 
-Backend tạo các bảng SQLite còn thiếu khi khởi động bằng SQLAlchemy `create_all`. Lệnh chạy Uvicorn ở trên cũng là bước khởi tạo, áp dụng được cho tệp SQLite rỗng từ giai đoạn 1. Không cần chạy lệnh migration riêng. Khi cần đổi cấu trúc bảng đã tồn tại, dự án sẽ bổ sung migration có phiên bản.
+Backend tạo các bảng SQLite còn thiếu và tự nâng cấp SQLite phiên bản 0 lên 1 khi khởi động. Nâng cấp bổ sung cột đánh giá, tính lại bản tổng kết từ mẫu đã lưu và giữ các bản ghi hiện có. Dùng cùng tệp SQLite hoặc volume qua các lần khởi động.
 
 `PHYSIOLENS_SQLITE_PATH` trong `.env` mặc định trỏ đến `backend/data/physiolens.sqlite3`. Đường dẫn tương đối tính từ `backend/`. Biến môi trường của tiến trình được ưu tiên. SQLite bật khóa ngoại trên từng kết nối và mỗi yêu cầu API dùng một SQLAlchemy session.
 
@@ -97,7 +97,7 @@ scripts/deploy.sh status   # kiểm tra API, tunnel và website
 
 - Website hỏi tên `physiolens` và mật khẩu chung (`PHYSIOLENS_SITE_PASSWORD`). API chỉ nhận yêu cầu có khóa `PHYSIOLENS_API_KEY`, do `frontend/proxy.ts` gắn ở phía server. Script tạo hai giá trị này trong `~/.local/state/physiolens/`. Không đưa chúng vào repository.
 - Website chỉ có dữ liệu khi máy chạy API và tunnel còn hoạt động. Tunnel mở lại sẽ có URL mới, nên cần chạy lại `scripts/deploy.sh deploy`.
-- Mọi người dùng chung một mật khẩu và hệ thống chưa phân biệt bác sĩ với bệnh nhân. Chỉ dùng dữ liệu giả lập.
+- Mọi người dùng chung một mật khẩu. Tài khoản theo vai trò và danh tính người duyệt cần được triển khai trước khi dùng dữ liệu bệnh nhân. Chỉ dùng hồ sơ demo giả lập. `/health` trên API công khai chỉ trả trạng thái. Dữ liệu, CSV và OpenAPI cần khóa khi bật xác thực tại backend. Local và Compose mặc định lắng nghe loopback.
 
 ## API giai đoạn 2
 
@@ -115,6 +115,7 @@ Frontend gọi `/api/v1` trên cùng origin. API trực tiếp ở `http://local
 | PATCH | `/api/v1/sessions/{session_id}/complete` |
 | GET, POST | `/api/v1/sessions/{session_id}/measurements` |
 | POST | `/api/v1/sessions/{session_id}/measurements/batch` (1–100 mẫu, lưu tất cả hoặc không mẫu nào) |
+| GET | `/api/v1/sessions/{session_id}/export.csv` (phiên hoàn tất) |
 | POST | `/api/v1/sessions/{session_id}/safety-events` (dừng khẩn) |
 | POST | `/api/v1/sessions/{session_id}/reviews` (bác sĩ duyệt) |
 | GET | `/api/v1/dashboard/counts` (số lượng hồ sơ, động tác, phiên, phiên hoàn tất và mẫu) |
@@ -164,7 +165,7 @@ Khi nhập phiên giả lập trong quá khứ, gửi `started_at` khi tạo phi
 
 SQLite lưu hồ sơ, danh mục động tác vai và khuỷu tay, phiên tập và phép đo. Hồ sơ luôn giả lập. Nguồn `mock` hoặc `camera` của phiên xác định cờ giả lập cho phiên và phép đo. Xem quan hệ, công thức ROM và cách ánh xạ sự kiện AI trong [thiết kế cơ sở dữ liệu](docs/database-schema.md) và [hợp đồng đo lường](docs/ai-measurement-contract.md).
 
-Xuất CSV và xác thực thuộc phạm vi các giai đoạn sau.
+Mở chi tiết phiên đã hoàn tất và chọn **Xuất CSV**. Tệp UTF-8 có BOM chứa thời điểm đo theo mili giây từ đầu phiên, thông tin động tác, bên đo, nguồn đo, ROM từng mẫu, số lần lặp tích lũy, độ tin cậy và bù trừ nếu có. Góc lỗi để trống. Số đo giữ độ chính xác đã lưu và tệp có cờ giả lập ở cả cấp phiên lẫn cấp mẫu.
 
 ## Dữ liệu giả lập và mock giai đoạn 3
 
@@ -280,7 +281,7 @@ Từ `backend/`, dùng môi trường đã cài `requirements-dev.txt`. Pytest t
 
 ## Tiến độ và mốc MVP
 
-Repository đã có API và SQLite, dữ liệu giả lập, luồng ghi phiên mô phỏng, dashboard, lịch sử và xem trước webcam (giai đoạn 5A). API chấp nhận dữ liệu phiên có nguồn camera, còn giao diện camera hiện chỉ phát video xem trước. Adapter chạy thật, xử lý khung hình, ghi phiên từ webcam và xuất CSV vẫn đang chờ triển khai.
+Phase 5B đã có bộ nhận diện chạy trong Worker, ghi phiên camera theo lô, tính tổng kết từ SQLite, hàng đợi duyệt kết quả và xuất CSV. Xem [kết quả QA và checklist webcam](docs/phase-5b-qa.md). Quy tắc đánh giá là [đề xuất cần khoa xác nhận](docs/clinical-rules.md). Huy phụ trách benchmark MediaPipe, RTMPose và ViTPose trên dữ liệu đối chiếu, với điều kiện và kết quả từng mô hình được ghi riêng.
 
 | Mốc mục tiêu | Dương | Huy |
 |---|---|---|

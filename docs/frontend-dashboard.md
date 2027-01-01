@@ -20,6 +20,7 @@ Create one wide editorial photographic bitmap for the right half of a premium Vi
 - `CameraWorkspace` gắn stream vào `HTMLVideoElement.srcObject` và xóa liên kết khi stream đổi hoặc màn hình bị tháo. Luồng video chỉ tồn tại trong trình duyệt. Hook camera và workspace không gọi API phiên hoặc phép đo.
 - `usePoseEngine` chuyển từng khung hình cho adapter và vẽ landmark lên canvas. Suy luận chạy trong Web Worker, vì `detectForVideo` chặn luồng gọi nó và có thể làm treo giao diện trên máy chậm.
 - `useLiveSession` nhận khung hình qua `record`, tạo phiên `measurement_source=camera` và ghi mẫu qua `recordMeasurements`. Dữ liệu lưu chỉ gồm số đo, không có hình ảnh hay landmark.
+- Từ lịch sử có thể mở phiên camera hoặc mock đang diễn ra để đối chiếu và hoàn tất phần đã lưu. Chi tiết phiên hoàn tất có nút **Xuất CSV**.
 
 ## Ghi phiên mô phỏng
 

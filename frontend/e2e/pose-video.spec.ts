@@ -45,9 +45,14 @@ test("measures a real arm and the server summary matches the saved samples", asy
 		angle_deg: number | null;
 		repetitions: number;
 		measurement_valid: boolean;
+		compensation: string | null;
 	}[] = await (await page.request.get(`${url}/measurements`)).json();
-	const angles = samples.flatMap((s) =>
-		s.angle_deg === null ? [] : [s.angle_deg],
+	const accepted = samples.filter((sample) => sample.measurement_valid);
+	const angles = accepted.flatMap((sample) =>
+		sample.angle_deg !== null &&
+		(sample.compensation === null || sample.compensation === "none")
+			? [sample.angle_deg]
+			: [],
 	);
 	console.log(
 		JSON.stringify({
@@ -65,4 +70,9 @@ test("measures a real arm and the server summary matches the saved samples", asy
 	);
 	expect(session.rom_deg).toBeGreaterThan(40);
 	expect(session.repetitions).toBeGreaterThan(0);
+	expect(session.repetitions).toBe(
+		Math.max(...accepted.map((s) => s.repetitions)),
+	);
+	for (const sample of samples.filter((sample) => !sample.measurement_valid))
+		expect(sample.angle_deg).toBeNull();
 });

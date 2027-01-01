@@ -232,3 +232,32 @@ test("recording stops on a full queue, a failed write or a lost camera", async (
 	);
 	assert.equal(await lost, "ended");
 });
+
+test("recording ignores duplicate milliseconds and older frames", async () => {
+	const { state, source } = manualSource();
+	const controller = new AbortController();
+	const stored = [];
+	const task = recordMeasurements(
+		source,
+		controller.signal,
+		async (samples) => samples,
+		(samples) => stored.push(...samples),
+	);
+	state.listener.frame(frame(0), 0.1);
+	state.listener.frame(frame(180), 0.9);
+	state.listener.frame(frame(45), 200.1);
+	state.listener.frame(frame(180), 115);
+	controller.abort();
+	assert.equal(await task, "stopped");
+	assert.deepEqual(
+		stored.map((sample) => [
+			sample.timestamp_ms,
+			sample.angle_deg,
+			sample.rom_deg,
+		]),
+		[
+			[0, 0, 0],
+			[200, 45, 45],
+		],
+	);
+});
