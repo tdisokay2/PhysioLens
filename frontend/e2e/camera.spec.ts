@@ -91,7 +91,7 @@ test.use({
 	},
 });
 
-test("plays video, leaves measurements unavailable and makes no clinical writes", async ({
+test("previews the camera with the pose engine and makes no clinical writes", async ({
 	page,
 }, testInfo) => {
 	await page.setViewportSize({ width: 768, height: 900 });
@@ -123,13 +123,19 @@ test("plays video, leaves measurements unavailable and makes no clinical writes"
 				(element.srcObject as MediaStream).getAudioTracks().length,
 		),
 	).toBe(0);
-	await expect(page.getByText("Chưa kết nối AI Engine")).toBeVisible();
+	await expect(page.getByText("Bộ nhận diện sẵn sàng")).toBeVisible({
+		timeout: 30_000,
+	});
+	// The fake Chromium camera shows a test pattern, so nobody is tracked.
+	await expect(status(page, "Không thấy người trong khung")).toBeVisible({
+		timeout: 15_000,
+	});
 	await expect(
 		page
 			.getByRole("region", { name: "Chỉ số đo camera" })
 			.getByText("—", { exact: true }),
 	).toHaveCount(4);
-	await expect(page.getByRole("button", { name: "Bắt đầu đo" })).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Bắt đầu đo" })).toBeDisabled();
 	expect(
 		await page.evaluate(
 			() => document.documentElement.scrollWidth <= innerWidth,
@@ -148,6 +154,34 @@ test("plays video, leaves measurements unavailable and makes no clinical writes"
 		.toBeNull();
 	expect(await counts()).toEqual(before);
 	expect(writes).toEqual([]);
+});
+
+test("neither the page nor the pose worker can contact another host", async ({
+	page,
+}) => {
+	const outside: string[] = [];
+	// Answer instead of refusing, so only the browser policy can block the request.
+	await page.context().route(/googleapis\.com/, (route) => {
+		outside.push(route.request().url());
+		return route.fulfill({
+			status: 200,
+			headers: { "Access-Control-Allow-Origin": "*" },
+		});
+	});
+	await openCamera(page);
+	await page.getByRole("button", { name: "Bật camera" }).click();
+	await expect(page.getByText("Bộ nhận diện sẵn sàng")).toBeVisible({
+		timeout: 30_000,
+	});
+	const post = () =>
+		fetch("https://odml.pa.googleapis.com/v1/log", { method: "POST" }).then(
+			() => "sent",
+			() => "blocked",
+		);
+	expect(page.workers()).toHaveLength(1);
+	expect(await page.workers()[0].evaluate(post)).toBe("blocked");
+	expect(await page.evaluate(post)).toBe("blocked");
+	expect(outside).toEqual([]);
 });
 
 test("selects a camera, releases the previous stream and handles hardware interruption", async ({
@@ -243,8 +277,8 @@ test("switching to mock and navigating away release camera tracks", async ({
 	await page.getByRole("button", { name: "Bật camera" }).click();
 	await expect(status(page, "Camera đang hoạt động")).toBeVisible();
 	await page.getByLabel("Nguồn đo").selectOption("mock");
-	await expect(page.getByLabel("Chọn bệnh nhân")).toBeVisible();
-	expect(await trackStates(page)).toEqual(["ended"]);
+	await expect(page.locator("video")).toHaveCount(0);
+	await expect.poll(() => trackStates(page)).toEqual(["ended"]);
 	await page.getByLabel("Nguồn đo").selectOption("camera");
 	await expect(status(page, "Camera chưa bật")).toBeVisible();
 	await page.getByRole("button", { name: "Bật camera" }).click();
@@ -281,10 +315,96 @@ test("late permission responses are stopped after replacement and unmount", asyn
 	await page.getByRole("button", { name: "Bật camera" }).click();
 	await expect(status(page, "Đang kết nối camera")).toBeVisible();
 	await page.getByLabel("Nguồn đo").selectOption("mock");
-	await expect(page.getByLabel("Chọn bệnh nhân")).toBeVisible();
+	await expect(page.locator("video")).toHaveCount(0);
 	await resolve();
 	await expect
 		.poll(() => trackStates(page))
 		.toEqual(["ended", "ended", "ended"]);
 	await expect(page.locator("video")).toHaveCount(0);
+});
+
+async function choosePatientAndExercise(page: Page) {
+	// dashboard.spec.ts checks the first patient, whose progress view follows the newest session.
+	await page.getByLabel("Chọn bệnh nhân").selectOption({ index: 2 });
+	await page
+		.getByLabel("Chọn động tác")
+		.selectOption({ label: "Gập khuỷu tay" });
+}
+
+async function savedSession(page: Page) {
+	const href = await page
+		.getByRole("link", { name: "Xem phiên đã lưu" })
+		.getAttribute("href");
+	const id = href?.split("/").at(-1);
+	const [session, samples] = await Promise.all(
+		[`/api/v1/sessions/${id}`, `/api/v1/sessions/${id}/measurements`].map(
+			async (url) => (await page.request.get(url)).json(),
+		),
+	);
+	return { session, samples };
+}
+
+test("records tracking loss as invalid camera samples and completes the session", async ({
+	page,
+}) => {
+	await openCamera(page);
+	await page.getByRole("button", { name: "Bật camera" }).click();
+	await choosePatientAndExercise(page);
+	await expect(page.getByRole("button", { name: "Bắt đầu đo" })).toBeEnabled({
+		timeout: 30_000,
+	});
+	await page.getByRole("button", { name: "Bắt đầu đo" }).click();
+	await expect(page.getByTestId("camera-saved-count")).toHaveText(
+		/^[3-9] mẫu/,
+		{ timeout: 20_000 },
+	);
+	await expect(page.getByRole("button", { name: "Tắt camera" })).toBeDisabled();
+	await page.getByRole("button", { name: "Dừng và hoàn tất" }).click();
+	await expect(page.getByText("Phiên đã hoàn tất")).toBeVisible();
+	const { session, samples } = await savedSession(page);
+	expect(session).toMatchObject({
+		status: "completed",
+		measurement_source: "camera",
+		is_synthetic: false,
+		rom_deg: null,
+		repetitions: 0,
+	});
+	expect(samples.length).toBeGreaterThanOrEqual(3);
+	for (const sample of samples)
+		expect(sample).toMatchObject({
+			measurement_valid: false,
+			angle_deg: null,
+			invalid_reason: "missing_landmark",
+			is_synthetic: false,
+		});
+});
+
+test("a camera that disconnects while measuring keeps the saved samples", async ({
+	page,
+}) => {
+	await openCamera(page);
+	await page.getByRole("button", { name: "Bật camera" }).click();
+	await choosePatientAndExercise(page);
+	await expect(page.getByRole("button", { name: "Bắt đầu đo" })).toBeEnabled({
+		timeout: 30_000,
+	});
+	await page.getByRole("button", { name: "Bắt đầu đo" }).click();
+	await expect(page.getByTestId("camera-saved-count")).toHaveText(
+		/^[2-9] mẫu/,
+		{ timeout: 20_000 },
+	);
+	await page
+		.locator("video")
+		.evaluate((element: HTMLVideoElement) =>
+			(element.srcObject as MediaStream)
+				.getTracks()[0]
+				.dispatchEvent(new Event("ended")),
+		);
+	await expect(
+		page.getByText("Camera hoặc bộ nhận diện đã dừng"),
+	).toBeVisible();
+	await page.getByRole("button", { name: "Hoàn tất phiên" }).click();
+	await expect(page.getByText("Phiên đã hoàn tất")).toBeVisible();
+	const { samples } = await savedSession(page);
+	expect(samples.length).toBeGreaterThanOrEqual(2);
 });

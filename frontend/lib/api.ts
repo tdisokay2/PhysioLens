@@ -5,6 +5,8 @@ import type {
 	MeasurementInput,
 	Patient,
 	PatientInput,
+	ReviewInput,
+	SafetyEventInput,
 	Session,
 	SessionInput,
 } from "./domain";
@@ -78,6 +80,12 @@ export const api = {
 	start: (input: SessionInput) => mutate<Session>("/sessions", "POST", input),
 	save: (id: number, sample: MeasurementInput) =>
 		mutate<Measurement>(`/sessions/${id}/measurements`, "POST", sample),
-	complete: (id: number) =>
-		mutate<Session>(`/sessions/${id}/complete`, "PATCH", {}),
+	complete: (id: number, pain?: boolean) =>
+		mutate<Session>(`/sessions/${id}/complete`, "PATCH", {
+			pain_reported: pain,
+		}),
+	reportSafety: (id: number, event: SafetyEventInput) =>
+		mutate<Session>(`/sessions/${id}/safety-events`, "POST", event),
+	review: (id: number, review: ReviewInput) =>
+		mutate<Session>(`/sessions/${id}/reviews`, "POST", review),
 };

@@ -78,6 +78,8 @@ def test_tables_and_foreign_keys(client: TestClient) -> None:
         "exercises",
         "rehabilitation_sessions",
         "measurements",
+        "safety_events",
+        "doctor_reviews",
     }
     assert {
         fk["referred_table"]
@@ -448,5 +450,5 @@ def test_cors_and_openapi(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
     assert (
         sum(len(methods) for path, methods in paths.items() if path.startswith(API))
-        == 14
+        == 16
     )

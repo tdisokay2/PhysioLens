@@ -1,0 +1,115 @@
+import { expect, type Page, test } from "@playwright/test";
+
+// dashboard.spec.ts relies on the first patient, so these sessions use another one.
+async function setup(page: Page, limit?: string) {
+	await page.goto("/sessions/new");
+	await page.getByLabel("Chọn bệnh nhân").selectOption({ index: 3 });
+	await page
+		.getByLabel("Chọn động tác")
+		.selectOption({ label: "Gập khuỷu tay" });
+	if (limit) await page.getByLabel(/Giới hạn an toàn/).fill(limit);
+	await page.getByRole("button", { name: "Bắt đầu đo" }).click();
+}
+async function savedSession(page: Page) {
+	const href = await page
+		.getByRole("link", { name: "Xem phiên đã lưu" })
+		.getAttribute("href");
+	return (await page.request.get(`/api/v1${href}`)).json();
+}
+
+test("a pain stop alerts the doctor, who corrects the draft", async ({
+	page,
+}, testInfo) => {
+	await setup(page);
+	await expect(page.getByTestId("saved-count")).toHaveText(/^[3-9]|\d\d$/);
+	// The first alert is lost. It must be sent again before the session closes.
+	let attempts = 0;
+	await page.route("**/safety-events", (route) =>
+		++attempts === 1 ? route.abort("failed") : route.continue(),
+	);
+	await page.getByRole("button", { name: "Báo đau – dừng ngay" }).click();
+	await expect(
+		page.getByRole("button", { name: "Báo đau – dừng ngay" }),
+	).toHaveCount(0);
+	await page.getByRole("button", { name: "Kiểm tra phiên đã lưu" }).click();
+	await page
+		.getByRole("button", { name: "Hoàn tất phiên", exact: true })
+		.click();
+	await expect(
+		page.getByRole("heading", { name: "Phiên đã hoàn tất" }),
+	).toBeVisible();
+	await expect(page.getByText("Phiên đã vào danh sách chờ")).toBeVisible();
+	expect(attempts).toBe(2);
+	const session = await savedSession(page);
+	expect(session).toMatchObject({ pain_reported: true, needs_review: true });
+	expect(session.safety_events).toHaveLength(1);
+
+	await page.getByRole("link", { name: /^Chờ bác sĩ/ }).click();
+	const row = page.getByRole("row", { name: new RegExp(`#${session.id} `) });
+	await expect(row).toContainText("Người bệnh báo đau");
+	await page.screenshot({
+		path: testInfo.outputPath("queue.png"),
+		fullPage: true,
+	});
+	await row.getByRole("link", { name: `#${session.id}`, exact: true }).click();
+	await expect(page.getByText("BẢN NHÁP – CHỜ DUYỆT")).toBeVisible();
+	await page.getByLabel("Quyết định").selectOption("override_angle");
+	await page.getByLabel("Góc đúng (°)").fill("140");
+	await page.getByLabel("Lý do sửa").fill("Đo lại bằng thước");
+	await page.getByRole("button", { name: "Lưu xác nhận" }).click();
+	await expect(page.getByText("ĐÃ DUYỆT", { exact: true })).toBeVisible();
+	const history = page.getByRole("list", { name: "Lịch sử duyệt" });
+	await expect(history).toContainText("Kết luận: 140° · Bình thường");
+	await expect(history).toContainText("Bản nháp:");
+	await page.screenshot({
+		path: testInfo.outputPath("review.png"),
+		fullPage: true,
+	});
+	await page.getByRole("link", { name: /^Chờ bác sĩ/ }).click();
+	await expect(row).toHaveCount(0);
+});
+
+test("crossing the safety limit stops the session by itself", async ({
+	page,
+}, testInfo) => {
+	await setup(page, "60");
+	await expect(
+		page.getByText("Đã dừng vì góc vượt giới hạn an toàn."),
+	).toBeVisible({ timeout: 10_000 });
+	await expect(
+		page.getByRole("heading", { name: "Phiên đã hoàn tất" }),
+	).toBeVisible();
+	await page.screenshot({
+		path: testInfo.outputPath("limit.png"),
+		fullPage: true,
+	});
+	const session = await savedSession(page);
+	expect(session.review_reasons).toContain("limit_exceeded");
+	expect(session.safety_events[0].angle_deg).toBeGreaterThan(60);
+	// The 12 s playback ended early, at the first angle above the limit.
+	expect(session.max_angle_deg).toBe(session.safety_events[0].angle_deg);
+});
+
+test("the shoulder is offered for the camera only and a bad limit is refused", async ({
+	page,
+}) => {
+	await page.goto("/sessions/new");
+	const options = page.getByLabel("Chọn động tác").getByRole("option");
+	await expect(options).toHaveText([
+		"Chọn động tác đo",
+		"Gập khuỷu tay",
+		"Duỗi khuỷu tay",
+	]);
+	await page.getByLabel("Chọn bệnh nhân").selectOption({ index: 3 });
+	await page.getByLabel("Chọn động tác").selectOption({ index: 1 });
+	await page.getByLabel(/Giới hạn an toàn/).fill("200");
+	await expect(page.getByRole("button", { name: "Bắt đầu đo" })).toBeDisabled();
+	await page.getByLabel("Nguồn đo").selectOption("camera");
+	await expect(options).toHaveText([
+		"Chọn động tác đo",
+		"Gập khuỷu tay",
+		"Duỗi khuỷu tay",
+		"Gấp vai",
+		"Dạng vai",
+	]);
+});

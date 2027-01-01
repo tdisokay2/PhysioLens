@@ -113,7 +113,7 @@ export function Overview() {
 									label: "Phép đo đã lưu",
 									value: counts.data.measurements,
 									icon: Layers3,
-									detail: `${counts.data.exercises} động tác khuỷu tay`,
+									detail: `${counts.data.exercises} động tác vai và khuỷu tay`,
 								},
 							].map(({ label, value, icon: Icon, detail }, index) => (
 								<motion.div

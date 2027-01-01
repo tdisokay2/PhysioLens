@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.database.connection import create_sqlite_engine
+from app.database.schema import initialize_schema
 from app.models.rehabilitation import (
-    Base,
     Exercise,
     Measurement,
     Patient,
@@ -25,6 +25,8 @@ from app.schemas.rehabilitation import ExerciseCreate, PatientCreate
 from app.services.mock_measurements import EXERCISES, MockConfig, mock_measurements
 from app.services.session_completion import finalize_session
 
+# Simulated sessions cover the elbow. The shoulder is measured by camera only.
+CATALOG = (*EXERCISES, "shoulder_flexion", "shoulder_abduction")
 SCENARIOS = ("Improving", "Stable", "Fluctuating")
 DEFAULT_REFERENCE_DATE = date(2026, 12, 28)
 
@@ -118,23 +120,23 @@ def seed_demo(config: SeedConfig, settings: Settings | None = None) -> SeedResul
         with Session(engine) as db, db.begin():
             connection = db.connection()
             connection.exec_driver_sql("BEGIN IMMEDIATE")
-            Base.metadata.create_all(connection)
+            initialize_schema(connection)
             exercises = {}
-            for code in EXERCISES:
-                movement = "flexion" if code == "elbow_flexion" else "extension"
+            for code in CATALOG:
+                joint, movement = code.split("_")
                 exercise = db.scalar(
                     select(Exercise).where(Exercise.exercise_code == code)
                 )
                 if exercise is None:
                     payload = ExerciseCreate(
                         exercise_code=code,
-                        joint="elbow",
+                        joint=joint,
                         movement_type=movement,
-                        name=f"Elbow {movement}",
+                        name=f"{joint.capitalize()} {movement}",
                     )
                     exercise = Exercise(**payload.model_dump(), created_at=window_start)
                     db.add(exercise)
-                elif (exercise.joint, exercise.movement_type) != ("elbow", movement):
+                elif (exercise.joint, exercise.movement_type) != (joint, movement):
                     raise ValueError(
                         f"Existing exercise code {code} has an incompatible movement"
                     )

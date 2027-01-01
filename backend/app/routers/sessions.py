@@ -5,20 +5,25 @@ from sqlalchemy import select
 
 from app.database.connection import Database
 from app.models.rehabilitation import (
+    DoctorReview,
     Exercise,
     Measurement,
     Patient,
     RehabilitationSession,
+    SafetyEvent,
     utc_now,
 )
 from app.schemas.rehabilitation import (
+    DoctorReviewCreate,
     Identifier,
     MeasurementCreate,
     MeasurementResponse,
+    SafetyEventCreate,
     SessionComplete,
     SessionCreate,
     SessionResponse,
 )
+from app.services.clinical_rules import classify
 from app.services.session_completion import finalize_session
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
@@ -84,6 +89,9 @@ def complete_session(
     ended_at = utc_now()
     if payload is not None and payload.ended_at is not None:
         ended_at = payload.ended_at.replace(tzinfo=None)
+    if payload is not None and payload.pain_reported is not None:
+        # A pain stop already on record is not undone by a later "no".
+        session.pain_reported = payload.pain_reported or session.pain_reported is True
     try:
         finalize_session(db, session, ended_at)
     except ValueError as exc:
@@ -119,3 +127,49 @@ def list_measurements(session_id: Identifier, db: Database) -> Sequence[Measurem
         .where(Measurement.session_id == session_id)
         .order_by(Measurement.timestamp_ms, Measurement.id)
     ).all()
+
+
+@router.post("/{session_id}/safety-events", response_model=SessionResponse)
+def report_safety_event(
+    session_id: Identifier, payload: SafetyEventCreate, db: Database
+) -> RehabilitationSession:
+    """Record an emergency stop. Repeating the same kind is safe after a lost reply."""
+    session = require_open_session(db, session_id)
+    if payload.kind not in {event.kind for event in session.safety_events}:
+        session.safety_events.append(SafetyEvent(**payload.model_dump()))
+    if payload.kind == "pain":
+        session.pain_reported = True
+    db.commit()
+    db.refresh(session)
+    return session
+
+
+@router.post("/{session_id}/reviews", response_model=SessionResponse, status_code=201)
+def review_session(
+    session_id: Identifier, payload: DoctorReviewCreate, db: Database
+) -> RehabilitationSession:
+    db.connection().exec_driver_sql("BEGIN IMMEDIATE")
+    session = require_session(db, session_id)
+    if session.status != "completed":
+        raise HTTPException(409, "Only a completed session can be reviewed")
+    angle = session.assessed_angle_deg
+    classification = session.classification
+    if payload.override_angle_deg is not None:
+        angle = round(payload.override_angle_deg, 1)
+        exercise = session.exercise
+        classification = classify(exercise.joint, exercise.movement_type, angle)
+    elif payload.override_class is not None:
+        classification = payload.override_class
+    session.reviews.append(
+        DoctorReview(
+            decision=payload.decision,
+            override_reason=payload.override_reason,
+            original_angle_deg=session.assessed_angle_deg,
+            original_classification=session.classification,
+            final_angle_deg=angle,
+            final_classification=classification,
+        )
+    )
+    db.commit()
+    db.refresh(session)
+    return session

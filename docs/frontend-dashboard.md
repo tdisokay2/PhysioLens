@@ -12,12 +12,14 @@ Yêu cầu ảnh gốc dùng công cụ ImageGen tích hợp.
 Create one wide editorial photographic bitmap for the right half of a premium Vietnamese rehabilitation tracking dashboard hero. Photorealistic studio close-up of a single adult Southeast Asian person's bent arm from shoulder to fingertips, wearing an unbranded muted forest-green sports T-shirt, no face or identifiable personal details. Person at right, fist and forearm angled up toward the middle, naturally shaped elbow anchored at lower right. Deep forest green monochrome surroundings (#123933), soft muted teal grazing light with realistic warm skin, subtle film grain. Faint lime instrumentation rings and three tiny landmark dots as an elegant editorial overlay around the elbow, no labels. Keep left 40% a smooth very dark green negative-space blend for overlaid web text. Restrained product photography, sharp interesting framing, horizontal layout. No text, no numerals, no logo, no watermark, no UI boxes.
 ```
 
-## Xem trước camera giai đoạn 5A
+## Camera và bộ nhận diện
 
 - `Live` giữ lựa chọn nguồn đo và khóa lựa chọn khi phiên mô phỏng đang khởi tạo, ghi, hoàn tất hoặc chờ xử lý. Màn hình dùng chung bố cục monitor, chế độ mở rộng và thành phần điều khiển. Camera có khung căn tay và lớp phủ dành cho landmark.
 - `useCamera` quản lý danh sách thiết bị và vòng đời `MediaStream`. Quyền chỉ được yêu cầu từ thao tác bật hoặc đổi thiết bị khi đang kết nối. Hook làm mới danh sách sau khi cấp quyền và khi nhận `devicechange`. Thiết bị đã chọn được yêu cầu bằng ID chính xác.
 - Khi đổi nguồn, đổi thiết bị, tắt camera hoặc rời trang, hook vô hiệu hóa yêu cầu trước đó và dừng các track. Nếu trình duyệt cấp quyền cho yêu cầu cũ sau đó, hook dừng ngay các track trả về. Sự kiện `ended` chuyển trạng thái sang gián đoạn. `pagehide` giải phóng camera khi rời tài liệu.
-- `CameraWorkspace` gắn stream vào `HTMLVideoElement.srcObject` và xóa liên kết khi stream đổi hoặc màn hình bị tháo. Luồng xem trước chỉ tồn tại trong trình duyệt. Hook camera và workspace không gọi API phiên hoặc phép đo.
+- `CameraWorkspace` gắn stream vào `HTMLVideoElement.srcObject` và xóa liên kết khi stream đổi hoặc màn hình bị tháo. Luồng video chỉ tồn tại trong trình duyệt. Hook camera và workspace không gọi API phiên hoặc phép đo.
+- `usePoseEngine` chuyển từng khung hình cho adapter và vẽ landmark lên canvas. Suy luận chạy trong Web Worker, vì `detectForVideo` chặn luồng gọi nó và có thể làm treo giao diện trên máy chậm.
+- `useLiveSession` nhận khung hình qua `record`, tạo phiên `measurement_source=camera` và ghi mẫu qua `recordMeasurements`. Dữ liệu lưu chỉ gồm số đo, không có hình ảnh hay landmark.
 
 ## Ghi phiên mô phỏng
 
@@ -31,6 +33,7 @@ Thời lượng đo là `max(timestamp_ms)` từ đầu phiên, gồm cả mẫu
 
 Ngày hiển thị, bộ lọc và biểu đồ tổng quan dùng `Asia/Ho_Chi_Minh`. Biểu đồ nhóm theo ngày bắt đầu phiên ở Việt Nam. UTC tiếp tục là định dạng lưu trữ và trao đổi API.
 
+<<<<<<< HEAD
 ## Bàn giao cho giai đoạn 5B
 
 Adapter camera có thể cung cấp sự kiện theo hợp đồng `MeasurementCreate` tại cùng đường vào ghi mẫu, chọn `measurement_source=camera` và đặt `is_synthetic=false`. `JointDisplay` nhận tùy chọn `pose` gồm tọa độ vai, khuỷu và cổ tay trong hệ tọa độ hiển thị 380 × 264. Lớp tích hợp camera cần chuẩn hóa tọa độ và giữ trạng thái hợp lệ của mẫu. Lịch sử, biểu đồ và tổng kết vẫn dùng dữ liệu API. [Hợp đồng AI hiện có](ai-measurement-contract.md).
@@ -38,3 +41,6 @@ Adapter camera có thể cung cấp sự kiện theo hợp đồng `MeasurementC
 Nguyễn Triều Dương phụ trách UX, tích hợp adapter và kiểm thử hệ thống cho luồng camera, lưu phiên, lịch sử và CSV. Trịnh Gia Huy bàn giao runtime, tọa độ và trạng thái tracking, kiểm thử thuật toán và xác nhận kết quả trên bản tích hợp. QA hệ thống kiểm tra cả chế độ mô phỏng và camera, gồm nhãn nguồn đo, thao tác đổi hoặc tắt camera và tình huống mất quyền hay gián đoạn.
 
 Nguyễn Quốc Việt, thành viên phụ, góp ý luồng sử dụng và UI/UX, đồng thời hỗ trợ kiểm thử thủ công khi cần. Dương phụ trách nghiệm thu hệ thống, còn Huy xác nhận kết quả AI.
+=======
+Quy ước góc, đếm lần lặp và lấy mẫu của camera nằm trong [hợp đồng đo lường](ai-measurement-contract.md).
+>>>>>>> 63ab114 (feat: measure joints by camera and apply the clinical ROM rules)

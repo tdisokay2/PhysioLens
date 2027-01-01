@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import Settings
 from app.database.connection import create_sqlite_engine
-from app.models.rehabilitation import Base
+from app.database.schema import initialize_schema
 from app.routers import catalog, dashboard, sessions
 
 
@@ -17,7 +17,9 @@ from app.routers import catalog, dashboard, sessions
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     engine = create_sqlite_engine(Settings().sqlite_path)
     try:
-        Base.metadata.create_all(engine)
+        with engine.begin() as connection:
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
+            initialize_schema(connection)
         app.state.engine = engine
         yield
     finally:

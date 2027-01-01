@@ -2,8 +2,16 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError } from "@/lib/api";
-import type { Measurement, Session, SessionInput } from "@/lib/domain";
+import { ApiError, api } from "@/lib/api";
+import { type FrameSource, recordMeasurements } from "@/lib/camera-recording";
+import type {
+	Measurement,
+	MeasurementInput,
+	SafetyEventInput,
+	SafetyKind,
+	Session,
+	SessionInput,
+} from "@/lib/domain";
 import { playMeasurements } from "@/lib/playback";
 
 type Phase =
@@ -17,9 +25,22 @@ type Phase =
 	| "done"
 	| "closed"
 	| "uncertain";
+const recordingNotice = {
+	ended: "Camera hoặc bộ nhận diện đã dừng. Các mẫu trước đó đã được lưu.",
+	backlog:
+		"Máy chủ lưu mẫu chậm hơn tốc độ đo nên phiên đã dừng nhận mẫu mới. Các mẫu đã nhận đều được lưu.",
+};
 const savedId = "physiolens:active-session";
 const uncertainStart = "physiolens:uncertain-start";
 const writing = "physiolens:writing";
+// Kept until the server confirms it, so a lost connection cannot drop the alert.
+const safetyKey = (id: number) => `physiolens:safety-event:${id}`;
+async function sendSafetyEvent(id: number) {
+	const stored = sessionStorage.getItem(safetyKey(id));
+	if (!stored) return;
+	await api.reportSafety(id, JSON.parse(stored) as SafetyEventInput);
+	sessionStorage.removeItem(safetyKey(id));
+}
 const pendingPlayback = new Map<number, Promise<void>>();
 
 export function useLiveSession(recover?: number) {
@@ -29,7 +50,12 @@ export function useLiveSession(recover?: number) {
 	const [samples, setSamples] = useState<Measurement[]>([]);
 	const [recoveryId, setRecoveryId] = useState<number>();
 	const [error, setError] = useState<Error>();
+	const [notice, setNotice] = useState<string>();
 	const [pending, setPending] = useState(false);
+	const [stopped, setStopped] = useState<SafetyKind>();
+	const [pain, setPain] = useState<boolean>();
+	const painAnswer = useRef(pain);
+	painAnswer.current = pain;
 	const mounted = useRef(false);
 	const locked = useRef(false);
 	const stream = useRef<AbortController>(null);
@@ -79,17 +105,23 @@ export function useLiveSession(recover?: number) {
 		}
 	}
 
-	async function start(input: SessionInput & { measurement_source: "mock" }) {
+	/** Camera sessions need a frame source. Mock sessions ignore it. */
+	async function start(input: SessionInput, frames?: FrameSource) {
 		if (locked.current || phase !== "idle") return;
+		if (input.measurement_source === "camera" && !frames) return;
 		locked.current = true;
 		setPhase("starting");
 		setError(undefined);
+		setNotice(undefined);
 		let created: Session | undefined;
 		let attempted = false;
 		let task: Promise<void> | undefined;
 		sessionStorage.setItem(writing, "1");
 		try {
-			const events = await api.preview(input.exercise_id);
+			const events =
+				input.measurement_source === "mock"
+					? await api.preview(input.exercise_id)
+					: [];
 			if (!mounted.current) return;
 			sessionStorage.setItem(uncertainStart, "1");
 			attempted = true;
@@ -104,21 +136,43 @@ export function useLiveSession(recover?: number) {
 			setPhase("playing");
 			const controller = new AbortController();
 			stream.current = controller;
-			task = playMeasurements(
-				events,
-				controller.signal,
-				async (sample) => {
-					if (mounted.current) setPending(true);
-					try {
-						return await api.save(id, sample);
-					} finally {
-						if (mounted.current) setPending(false);
-					}
-				},
-				(sample) => {
-					if (mounted.current) setSamples((list) => [...list, sample]);
-				},
-			);
+			const limit = input.safety_limit_deg;
+			const guard = (angle: number | null, timestampMs: number) => {
+				if (limit !== null && angle !== null && angle > limit)
+					emergency(id, "limit_exceeded", angle, timestampMs);
+			};
+			const save = async (sample: MeasurementInput) => {
+				if (mounted.current) setPending(true);
+				try {
+					return await api.save(id, sample);
+				} finally {
+					if (mounted.current) setPending(false);
+				}
+			};
+			const saved = (sample: Measurement) => {
+				if (mounted.current) setSamples((list) => [...list, sample]);
+				guard(sample.angle_deg, sample.timestamp_ms);
+			};
+			task =
+				input.measurement_source === "camera" && frames
+					? recordMeasurements(
+							// Check every frame, not only the saved ones.
+							(listener) =>
+								frames({
+									...listener,
+									frame(result, timestampMs) {
+										listener.frame(result, timestampMs);
+										guard(result.angleDeg, timestampMs);
+									},
+								}),
+							controller.signal,
+							save,
+							saved,
+						).then((reason) => {
+							if (mounted.current && reason !== "stopped")
+								setNotice(recordingNotice[reason]);
+						})
+					: playMeasurements(events, controller.signal, save, saved);
 			pendingPlayback.set(id, task);
 			await task;
 			if (mounted.current && !controller.signal.aborted) setPhase("ready");
@@ -175,26 +229,57 @@ export function useLiveSession(recover?: number) {
 		}
 	}
 
+	/** Stops sampling at once, alerts the doctor and closes the session. */
+	function emergency(
+		id: number,
+		kind: SafetyKind,
+		angle: number | null,
+		timestampMs: number | null,
+	) {
+		if (completing.current) return;
+		const event: SafetyEventInput = {
+			kind,
+			angle_deg: angle,
+			timestamp_ms: timestampMs === null ? null : Math.floor(timestampMs),
+		};
+		sessionStorage.setItem(safetyKey(id), JSON.stringify(event));
+		setStopped(kind);
+		void finish(id);
+	}
+	function stopNow(kind: "pain" | "user_stop") {
+		if (!session || phase !== "playing") return;
+		const last = samples.at(-1);
+		emergency(
+			session.id,
+			kind,
+			last?.angle_deg ?? null,
+			last?.timestamp_ms ?? null,
+		);
+	}
+	function complete() {
+		if (session && ["playing", "ready", "verified"].includes(phase))
+			void finish(session.id);
+	}
+
 	const completing = useRef(false);
-	async function complete() {
-		if (
-			completing.current ||
-			!session ||
-			session.measurement_source !== "mock" ||
-			!["playing", "ready", "verified"].includes(phase)
-		)
-			return;
+	async function finish(id: number) {
+		if (completing.current) return;
 		completing.current = true;
 		locked.current = true;
 		setError(undefined);
 		setPhase("finishing");
 		sessionStorage.setItem(writing, "1");
-		const id = session.id;
 		try {
 			stream.current?.abort();
-			await pendingPlayback.get(id);
+			// Alert first: the samples still in the queue must not delay it.
+			const [alert, playback] = await Promise.allSettled([
+				sendSafetyEvent(id),
+				pendingPlayback.get(id),
+			]);
+			for (const outcome of [alert, playback])
+				if (outcome.status === "rejected") throw outcome.reason;
 			if (!mounted.current) return;
-			const result = await api.complete(id);
+			const result = await api.complete(id, painAnswer.current);
 			accept(result);
 		} catch (cause) {
 			if (mounted.current) {
@@ -222,6 +307,9 @@ export function useLiveSession(recover?: number) {
 		setSession(undefined);
 		setRecoveryId(undefined);
 		setError(undefined);
+		setNotice(undefined);
+		setStopped(undefined);
+		setPain(undefined);
 		setPhase("idle");
 	}
 
@@ -231,8 +319,13 @@ export function useLiveSession(recover?: number) {
 		samples,
 		recoveryId,
 		error,
+		notice,
 		pending,
+		stopped,
+		pain,
+		setPain,
 		start,
+		stopNow,
 		complete,
 		verify,
 		reset,

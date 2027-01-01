@@ -26,12 +26,14 @@ import {
 	type Patient,
 	type Session,
 	sessionDuration,
+	reviewReasonLabel,
 	sideLabel,
 	sourceLabel,
 	statusLabel,
 	inLocalDayRange,
 	vietnamTimeLabel,
 } from "@/lib/domain";
+import { AssessmentBadge } from "./assessment";
 import { exercisesQuery, patientsQuery, sessionsQuery } from "@/lib/queries";
 
 export function DateFilters({
@@ -76,16 +78,18 @@ export function SessionsTable({
 	patients,
 	exercises,
 	showPatient = true,
+	showReasons = false,
 }: {
 	rows: Session[];
 	patients: Patient[];
 	exercises: Exercise[];
 	showPatient?: boolean;
+	showReasons?: boolean;
 }) {
 	const columns = useMemo<ColumnDef<Session>[]>(() => {
 		const patientMap = new Map(patients.map((item) => [item.id, item]));
 		const exerciseMap = new Map(exercises.map((item) => [item.id, item]));
-		return [
+		const columns: ColumnDef<Session>[] = [
 			{
 				accessorKey: "id",
 				header: "Phiên",
@@ -154,6 +158,12 @@ export function SessionsTable({
 				cell: ({ row }) => <StatusBadge status={row.original.status} />,
 			},
 			{
+				id: "assessment",
+				header: "Đánh giá",
+				accessorFn: (row) => (row.needs_review ? 0 : row.reviews.length ? 2 : 1),
+				cell: ({ row }) => <AssessmentBadge session={row.original} />,
+			},
+			{
 				accessorKey: "measurement_source",
 				header: "Nguồn đo",
 				cell: ({ row }) => (
@@ -174,7 +184,25 @@ export function SessionsTable({
 				),
 			},
 		];
-	}, [patients, exercises, showPatient]);
+		if (!showReasons) return columns;
+		// The queue needs the reason in view, not the running details.
+		const hidden = ["duration", "repetitions", "status", "assessment"];
+		const shown = columns.filter(
+			(column) =>
+				!hidden.includes(
+					column.id ?? ("accessorKey" in column ? column.accessorKey : ""),
+				),
+		);
+		shown.splice(3, 0, {
+			id: "reasons",
+			header: "Lý do",
+			accessorFn: (row) =>
+				(row.review_reasons ?? [])
+					.map((reason) => reviewReasonLabel[reason])
+					.join("; "),
+		});
+		return shown;
+	}, [patients, exercises, showPatient, showReasons]);
 	return (
 		<DataTable
 			rows={rows}

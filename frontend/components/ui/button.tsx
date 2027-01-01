@@ -10,6 +10,7 @@ const buttonVariants = cva("button", {
 			outline: "button-outline",
 			ghost: "button-ghost",
 			lime: "button-lime",
+			danger: "button-danger",
 		},
 	},
 	defaultVariants: { variant: "default" },

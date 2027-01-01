@@ -4,22 +4,26 @@ import {
 	Activity,
 	ChevronRight,
 	CircleHelp,
+	ClipboardCheck,
 	FlaskConical,
 	History,
 	LayoutGrid,
 	Plus,
 	UsersRound,
 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { motion, MotionConfig } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { sessionsQuery } from "@/lib/queries";
 
 const navigation = [
 	{ href: "/", label: "Tổng quan", icon: LayoutGrid },
 	{ href: "/patients", label: "Hồ sơ bệnh nhân", icon: UsersRound },
 	{ href: "/sessions/new", label: "Phiên đo mới", icon: Activity },
 	{ href: "/sessions", label: "Lịch sử phiên đo", icon: History },
+	{ href: "/reviews", label: "Chờ bác sĩ", icon: ClipboardCheck },
 ];
 
 export function BrandMark() {
@@ -32,6 +36,9 @@ export function BrandMark() {
 
 export function Shell({ children }: { children: ReactNode }) {
 	const path = usePathname();
+	const sessions = useQuery(sessionsQuery());
+	const waiting =
+		sessions.data?.filter((item) => item.needs_review).length ?? 0;
 	const active =
 		navigation.find(({ href }) => path === href) ??
 		(path.startsWith("/patients/") ? navigation[1] : navigation[3]);
@@ -80,7 +87,10 @@ export function Shell({ children }: { children: ReactNode }) {
 									/>
 								)}
 								<Icon size={18} />
-								<span>{label}</span>
+								<span>
+									{label}
+									{href === "/reviews" && waiting > 0 && ` (${waiting})`}
+								</span>
 							</Link>
 						))}
 					</nav>

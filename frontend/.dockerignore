@@ -9,6 +9,8 @@
 !lib/**
 !public/
 !public/**
+!scripts/
+!scripts/**
 !package.json
 !package-lock.json
 !postcss.config.mjs

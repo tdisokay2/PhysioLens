@@ -1,6 +1,46 @@
+import type { Compensation } from "./pose-adapter";
+
 export type Side = "left" | "right";
 export type Status = "in_progress" | "completed" | "cancelled";
 export type Source = "mock" | "camera";
+
+export type MeasureType = "active" | "passive";
+export type Classification = "normal" | "suspected" | "limited";
+export type SafetyKind = "pain" | "limit_exceeded" | "user_stop";
+export type ReviewReason =
+	| SafetyKind
+	| "compensation"
+	| "near_threshold"
+	| "low_confidence"
+	| "no_valid_angle";
+export type SafetyEventInput = {
+	kind: SafetyKind;
+	angle_deg: number | null;
+	timestamp_ms: number | null;
+};
+export type SafetyEvent = SafetyEventInput & { id: number; created_at: string };
+export type ReviewInput =
+	| { decision: "accept"; override_reason?: string }
+	| {
+			decision: "override_angle";
+			override_angle_deg: number;
+			override_reason: string;
+	  }
+	| {
+			decision: "override_class";
+			override_class: Classification;
+			override_reason: string;
+	  };
+export type DoctorReview = {
+	id: number;
+	decision: ReviewInput["decision"];
+	override_reason: string | null;
+	original_angle_deg: number | null;
+	original_classification: Classification | null;
+	final_angle_deg: number | null;
+	final_classification: Classification | null;
+	created_at: string;
+};
 
 export type PatientInput = {
 	patient_code: string;
@@ -18,8 +58,8 @@ export type Exercise = {
 	id: number;
 	exercise_code: string;
 	name: string;
-	joint: "elbow";
-	movement_type: "flexion" | "extension";
+	joint: "elbow" | "shoulder";
+	movement_type: "flexion" | "extension" | "abduction";
 	description: string | null;
 	created_at: string;
 };
@@ -28,6 +68,8 @@ export type SessionInput = {
 	exercise_id: number;
 	side: Side;
 	measurement_source: Source;
+	measure_type: MeasureType | null;
+	safety_limit_deg: number | null;
 };
 export type Session = SessionInput & {
 	id: number;
@@ -39,6 +81,17 @@ export type Session = SessionInput & {
 	max_angle_deg: number | null;
 	rom_deg: number | null;
 	is_synthetic: boolean;
+	pain_reported: boolean | null;
+	confidence_score: number | null;
+	compensation_detected: Compensation[] | null;
+	compensated_repetitions: number | null;
+	assessed_angle_deg: number | null;
+	classification: Classification | null;
+	review_reasons: ReviewReason[] | null;
+	rule_version: string | null;
+	needs_review: boolean;
+	safety_events: SafetyEvent[];
+	reviews: DoctorReview[];
 	created_at: string;
 	updated_at: string;
 };
@@ -50,6 +103,10 @@ export type MeasurementInput = {
 	measurement_valid: boolean;
 	invalid_reason: string | null;
 	is_synthetic: boolean;
+	confidence: number | null;
+	plane_offset_deg: number | null;
+	trunk_lean_deg: number | null;
+	compensation: Compensation | null;
 };
 export type Measurement = MeasurementInput & {
 	id: number;
@@ -74,12 +131,59 @@ export const sourceLabel: Record<Source, string> = {
 	mock: "Mô phỏng",
 	camera: "Camera",
 };
+export const measureTypeLabel: Record<MeasureType, string> = {
+	active: "Chủ động",
+	passive: "Thụ động",
+};
+export const classificationLabel: Record<Classification, string> = {
+	normal: "Bình thường",
+	suspected: "Nghi ngờ hạn chế",
+	limited: "Hạn chế",
+};
+export const compensationLabel: Record<Compensation, string> = {
+	none: "Không phát hiện",
+	trunk_lean: "Nghiêng thân",
+	shoulder_hike: "Nhún vai",
+	back_arch: "Ưỡn lưng",
+};
+export const reviewReasonLabel: Record<ReviewReason, string> = {
+	pain: "Người bệnh báo đau",
+	limit_exceeded: "Vượt giới hạn an toàn",
+	user_stop: "Người bệnh dừng khẩn cấp",
+	compensation: "Có cử động bù trừ",
+	near_threshold: "Góc sát ngưỡng phân loại (±5°)",
+	low_confidence: "Độ tin cậy thấp",
+	no_valid_angle: "Không có góc hợp lệ",
+};
+const movementLabel = {
+	elbow: { flexion: "Gập khuỷu tay", extension: "Duỗi khuỷu tay" },
+	shoulder: { flexion: "Gấp vai", abduction: "Dạng vai" },
+};
 export const exerciseLabel = (exercise?: Exercise) =>
 	exercise
-		? exercise.movement_type === "flexion"
-			? "Gập khuỷu tay"
-			: "Duỗi khuỷu tay"
+		? ((movementLabel[exercise.joint] as Record<string, string>)[
+				exercise.movement_type
+			] ?? exercise.name)
 		: "—";
+export const jointLabel = (exercise?: Exercise) =>
+	exercise?.joint === "shoulder" ? "vai" : "khuỷu tay";
+/** The latest decision wins. The draft stays available in the same review. */
+export function finalResult(session: Session) {
+	const review = session.reviews.at(-1);
+	return review
+		? {
+				angle: review.final_angle_deg,
+				classification: review.final_classification,
+			}
+		: {
+				angle: session.assessed_angle_deg,
+				classification: session.classification,
+			};
+}
+/** Compensated angles overstate the joint, so the ROM ignores them. */
+export const countsTowardsROM = (sample: {
+	compensation?: Compensation | null;
+}) => !sample.compensation || sample.compensation === "none";
 
 const locale = "vi-VN";
 export const vietnamTimeLabel = "Giờ VN (UTC+7)";
@@ -159,8 +263,9 @@ export function measurementDuration(
 export function observedROM(samples: MeasurementInput[]) {
 	let minimum: number | null = null;
 	let maximum: number | null = null;
-	for (const { angle_deg: angle, measurement_valid: valid } of samples) {
-		if (!valid || angle === null) continue;
+	for (const sample of samples) {
+		const { angle_deg: angle, measurement_valid: valid } = sample;
+		if (!valid || angle === null || !countsTowardsROM(sample)) continue;
 		minimum = Math.min(minimum ?? angle, angle);
 		maximum = Math.max(maximum ?? angle, angle);
 	}
