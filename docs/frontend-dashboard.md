@@ -33,14 +33,10 @@ Thời lượng đo là `max(timestamp_ms)` từ đầu phiên, gồm cả mẫu
 
 Ngày hiển thị, bộ lọc và biểu đồ tổng quan dùng `Asia/Ho_Chi_Minh`. Biểu đồ nhóm theo ngày bắt đầu phiên ở Việt Nam. UTC tiếp tục là định dạng lưu trữ và trao đổi API.
 
-<<<<<<< HEAD
-## Bàn giao cho giai đoạn 5B
+Quy ước góc, đếm lần lặp và lấy mẫu của camera nằm trong [hợp đồng đo lường](ai-measurement-contract.md).
 
-Adapter camera có thể cung cấp sự kiện theo hợp đồng `MeasurementCreate` tại cùng đường vào ghi mẫu, chọn `measurement_source=camera` và đặt `is_synthetic=false`. `JointDisplay` nhận tùy chọn `pose` gồm tọa độ vai, khuỷu và cổ tay trong hệ tọa độ hiển thị 380 × 264. Lớp tích hợp camera cần chuẩn hóa tọa độ và giữ trạng thái hợp lệ của mẫu. Lịch sử, biểu đồ và tổng kết vẫn dùng dữ liệu API. [Hợp đồng AI hiện có](ai-measurement-contract.md).
+## Phân công giai đoạn 5B
 
 Nguyễn Triều Dương phụ trách UX, tích hợp adapter và kiểm thử hệ thống cho luồng camera, lưu phiên, lịch sử và CSV. Trịnh Gia Huy bàn giao runtime, tọa độ và trạng thái tracking, kiểm thử thuật toán và xác nhận kết quả trên bản tích hợp. QA hệ thống kiểm tra cả chế độ mô phỏng và camera, gồm nhãn nguồn đo, thao tác đổi hoặc tắt camera và tình huống mất quyền hay gián đoạn.
 
 Nguyễn Quốc Việt, thành viên phụ, góp ý luồng sử dụng và UI/UX, đồng thời hỗ trợ kiểm thử thủ công khi cần. Dương phụ trách nghiệm thu hệ thống, còn Huy xác nhận kết quả AI.
-=======
-Quy ước góc, đếm lần lặp và lấy mẫu của camera nằm trong [hợp đồng đo lường](ai-measurement-contract.md).
->>>>>>> 63ab114 (feat: measure joints by camera and apply the clinical ROM rules)

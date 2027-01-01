@@ -43,16 +43,6 @@ Khi tích hợp nguồn của Huy, adapter thay iterator mock bằng các phép 
 
 `frontend/lib/pose-adapter.ts` là giao diện của engine. `frontend/lib/mediapipe-adapter.ts` cài đặt giao diện này bằng MediaPipe Pose Landmarker Full, chạy trong Web Worker (`pose-worker.ts`). Có thể thay engine bằng một adapter khác mà không sửa phần ghi phiên.
 
-<<<<<<< HEAD
-Huy chủ trì bàn giao thuật toán và thống nhất ba mục đầu với Dương. Dương chủ trì tích hợp và nghiệm thu luồng phiên ở mục cuối.
-
-1. Cách khởi tạo engine, định dạng khung hình, yêu cầu runtime và cơ chế hủy xử lý, đặc biệt khi đổi camera hoặc rời trang. Thống nhất nguồn đồng hồ đơn điệu, mốc bắt đầu phiên và chiến lược bỏ khung khi engine xử lý chậm.
-2. Quy ước góc và bên đo cho từng động tác, hệ tọa độ landmark và cách ánh xạ lên video, ý nghĩa độ tin cậy, các trạng thái theo dõi và mã lý do mất theo dõi.
-3. Cách giữ hoặc đặt lại bộ đếm khi mất theo dõi, tính ROM từ mẫu hợp lệ, và dữ liệu kiểm thử để đối chiếu kết quả. Chốt cách chuyển đầu ra engine sang schema API, vốn yêu cầu số lần lặp tích lũy trên mỗi mẫu.
-4. Điều kiện tạo phiên camera sau khi engine sẵn sàng, cách xử lý lỗi giữa phiên và tiêu chí hoàn tất dựa trên dữ liệu đo thật. Xác thực API với `measurement_source=camera`, `is_synthetic=false`, độc lập với provenance của hồ sơ bệnh nhân.
-
-Huy kiểm tra góc, ROM, số lần lặp và khung hình lỗi bằng unit test có nhãn, đồng thời báo cáo độ trễ, FPS và tỷ lệ khung hợp lệ với điều kiện thử nghiệm. Dương kiểm thử ánh xạ thời gian, nhãn nguồn, hoàn tất phiên, lịch sử và xử lý lỗi bằng kiểm thử tích hợp và Playwright. Bản tích hợp là đầu vào để Huy xác nhận thuật toán và hiệu năng trên luồng webcam dùng trong demo.
-=======
 | Nội dung | Quy ước |
 |---|---|
 | Góc khuỷu | 180° − góc trong tại khuỷu. 0° là tay duỗi thẳng. Tính theo pixel của khung hình gốc |
@@ -74,4 +64,9 @@ Các ngưỡng nằm trong `TRACKER` của `frontend/lib/joint-tracker.ts`. Đâ
 `frontend/lib/camera-recording.ts` lưu một mẫu mỗi 200 ms. Các khung có góc nhỏ nhất hoặc lớn nhất mới, lần lặp mới hoặc thay đổi trạng thái theo dõi được lưu ngay, để tổng kết của máy chủ khớp với màn hình. Các mẫu được gửi nối tiếp. Khi hàng đợi quá 150 mẫu, phiên dừng nhận mẫu mới và lưu nốt phần đã nhận. Nếu một lần ghi lỗi, phiên dừng và người dùng kiểm tra lại dữ liệu trên máy chủ, vì API chưa có khóa chống ghi trùng.
 
 Chỉ bắt đầu được phiên khi engine đã sẵn sàng. Khi camera hoặc engine dừng giữa phiên, các mẫu trước đó được giữ và người dùng có thể hoàn tất phiên.
->>>>>>> 63ab114 (feat: measure joints by camera and apply the clinical ROM rules)
+
+### Phân công kiểm tra
+
+Huy chủ trì phần thuật toán. Dương chủ trì tích hợp và nghiệm thu luồng phiên.
+
+Huy kiểm tra góc, ROM, số lần lặp và khung hình lỗi bằng unit test có nhãn, đồng thời báo cáo độ trễ, FPS và tỷ lệ khung hợp lệ với điều kiện thử nghiệm. Dương kiểm thử ánh xạ thời gian, nhãn nguồn, hoàn tất phiên, lịch sử và xử lý lỗi bằng kiểm thử tích hợp và Playwright. Bản tích hợp là đầu vào để Huy xác nhận thuật toán và hiệu năng trên luồng webcam dùng trong demo.
